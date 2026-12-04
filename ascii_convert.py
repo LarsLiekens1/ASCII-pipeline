@@ -1,6 +1,11 @@
 # ascii_convert.py — CLI: photo / video / text -> ASCII video (1080x1920, 30 fps, no sound)
-# example: python ascii_convert.py photo input\photo\cat.jpg --effect build --seconds 12
+# examples:
+#   python ascii_convert.py photo input\photo\cat.jpg --effect build --seconds 12
+#   python ascii_convert.py video input\video\wave.mp4 --color matrix
+#   python ascii_convert.py text "MERRY|XMAS" --style fire
+#   python ascii_convert.py batch
 import argparse
+import time
 from pathlib import Path
 
 import ascii_engine as ae
@@ -8,17 +13,84 @@ import ascii_photo
 import ascii_text
 import ascii_video
 
+INPUT, OUTPUT = Path("input"), Path("output")
+PHOTO_EXT = {".jpg", ".jpeg", ".png", ".webp"}
+VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
 
-def default_out(src, suffix):
+
+def out_path(name, suffix):
     # output\<name>_<suffix>.mp4 — the original is never overwritten
-    return Path("output") / f"{Path(src).stem}_{suffix}.mp4"
+    return OUTPUT / f"{name}_{suffix}.mp4"
 
 
+# ---------------------------------------------------------------- one job per input type
+def run_photo(path, effect, seconds, color, seed=None, out=None):
+    out = Path(out or out_path(Path(path).stem, effect))
+    ascii_photo.photo_to_video(path, out, effect, seconds, color, seed)
+    return out
+
+
+def run_video(path, color, max_seconds=None, out=None):
+    out = Path(out or out_path(Path(path).stem, "ascii"))
+    ascii_video.video_to_video(path, out, color, max_seconds)
+    return out
+
+
+def run_text(text, style, seconds, seed=None, out=None):
+    out = Path(out or out_path("text_" + ascii_text.slug(text), style))
+    ascii_text.text_to_video(text, out, style, seconds, seed)
+    return out
+
+
+# ---------------------------------------------------------------- batch: everything in input\
+def batch(args):
+    for folder in (INPUT / "photo", INPUT / "video"):
+        folder.mkdir(parents=True, exist_ok=True)               # create the folders the first time
+    jobs = []                                                   # (description, expected output, function)
+    for p in sorted((INPUT / "photo").iterdir()):
+        if p.suffix.lower() in PHOTO_EXT:
+            o = out_path(p.stem, args.effect)
+            jobs.append((f"photo {p.name}", o, lambda p=p, o=o: run_photo(p, args.effect, args.seconds, args.color, out=o)))
+    for p in sorted((INPUT / "video").iterdir()):
+        if p.suffix.lower() in VIDEO_EXT:
+            o = out_path(p.stem, "ascii")
+            jobs.append((f"video {p.name}", o, lambda p=p, o=o: run_video(p, args.color, args.max_seconds, out=o)))
+    text_file = INPUT / "text.txt"
+    if text_file.exists():
+        # utf-8-sig: also removes the invisible BOM that Notepad puts at the start of a file
+        for line in text_file.read_text(encoding="utf-8-sig").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):              # skip empty lines and comments
+                o = out_path("text_" + ascii_text.slug(line), args.style)
+                jobs.append((f"text '{line}'", o, lambda s=line, o=o: run_text(s, args.style, 8, out=o)))
+
+    if not jobs:
+        print("Nothing to do: put photos in input\\photo, videos in input\\video or lines in input\\text.txt")
+        return
+    done, skipped, failed = [], [], []
+    t0 = time.perf_counter()
+    for i, (desc, o, job) in enumerate(jobs, 1):
+        if o.exists() and not args.force:                       # already made -> skip (use --force to redo)
+            skipped.append(desc)
+            continue
+        print(f"\n[{i}/{len(jobs)}] {desc} -> {o}")
+        try:
+            job()
+            done.append(desc)
+        except Exception as e:                                  # one bad file must not stop the whole batch
+            print(f"\n  error: {e}")
+            failed.append(f"{desc} ({e})")
+    print(f"\nbatch finished in {time.perf_counter() - t0:.0f}s: "
+          f"{len(done)} made, {len(skipped)} skipped (already exist), {len(failed)} failed")
+    for desc in failed:
+        print(f"  FAILED: {desc}")
+
+
+# ---------------------------------------------------------------- command line
 def main():
     p = argparse.ArgumentParser(description="Turn a photo, video or text into an ASCII video.")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    # --- photo ---
     f = sub.add_parser("photo", help="photo -> animated ASCII video")
     f.add_argument("path", help="path to the photo (jpg, png, webp)")
     f.add_argument("--effect", choices=list(ascii_photo.EFFECTS), default="build")
@@ -27,14 +99,12 @@ def main():
     f.add_argument("--seed", type=int, help="fixed randomness, for exactly the same video")
     f.add_argument("--out", help="output file (default output\\<name>_<effect>.mp4)")
 
-    # --- video ---
     v = sub.add_parser("video", help="video -> ASCII video")
     v.add_argument("path", help="path to the video (mp4, mov, avi, mkv, webm)")
     v.add_argument("--color", choices=ae.COLOR_MODES, default="original")
     v.add_argument("--max-seconds", type=float, help="only convert the first N seconds")
     v.add_argument("--out", help="output file (default output\\<name>_ascii.mp4)")
 
-    # --- text ---
     t = sub.add_parser("text", help="text -> big letters made of ASCII")
     t.add_argument("text", help='the text, "|" = new line (e.g. "MERRY|XMAS")')
     t.add_argument("--style", choices=ascii_text.STYLES, default="rainbow")
@@ -42,17 +112,23 @@ def main():
     t.add_argument("--seed", type=int, help="fixed randomness, for exactly the same video")
     t.add_argument("--out", help="output file (default output\\text_<text>_<style>.mp4)")
 
-    args = p.parse_args()
+    b = sub.add_parser("batch", help="convert everything in input\\photo, input\\video and input\\text.txt")
+    b.add_argument("--effect", choices=list(ascii_photo.EFFECTS), default="build", help="effect for photos")
+    b.add_argument("--seconds", type=float, default=12, help="length of photo videos")
+    b.add_argument("--color", choices=ae.COLOR_MODES, default="original", help="colour for photos and videos")
+    b.add_argument("--style", choices=ascii_text.STYLES, default="rainbow", help="style for texts")
+    b.add_argument("--max-seconds", type=float, help="max length for videos")
+    b.add_argument("--force", action="store_true", help="also redo videos that already exist")
 
+    args = p.parse_args()
     if args.cmd == "photo":
-        out = args.out or default_out(args.path, args.effect)
-        ascii_photo.photo_to_video(args.path, out, args.effect, args.seconds, args.color, args.seed)
+        out = run_photo(args.path, args.effect, args.seconds, args.color, args.seed, args.out)
     elif args.cmd == "video":
-        out = args.out or default_out(args.path, "ascii")
-        ascii_video.video_to_video(args.path, out, args.color, args.max_seconds)
+        out = run_video(args.path, args.color, args.max_seconds, args.out)
     elif args.cmd == "text":
-        out = args.out or Path("output") / f"text_{ascii_text.slug(args.text)}_{args.style}.mp4"
-        ascii_text.text_to_video(args.text, out, args.style, args.seconds, args.seed)
+        out = run_text(args.text, args.style, args.seconds, args.seed, args.out)
+    else:
+        return batch(args)
     print(f"done: {out}")
 
 
