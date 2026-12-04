@@ -1,36 +1,47 @@
-# ascii_convert.py — CLI: foto / video / tekst -> ASCII-video (1080x1920, 30 fps, zonder geluid)
-# voorbeeld: python ascii_convert.py foto input\foto\kat.jpg --effect opbouw --duur 12
+# ascii_convert.py — CLI: photo / video / text -> ASCII video (1080x1920, 30 fps, no sound)
+# example: python ascii_convert.py photo input\photo\cat.jpg --effect build --seconds 12
 import argparse
 from pathlib import Path
 
 import ascii_engine as ae
-import ascii_foto
+import ascii_photo
+import ascii_video
 
 
 def default_out(src, suffix):
-    # output\<naam>_<suffix>.mp4 — het origineel wordt nooit overschreven
+    # output\<name>_<suffix>.mp4 — the original is never overwritten
     return Path("output") / f"{Path(src).stem}_{suffix}.mp4"
 
 
 def main():
-    p = argparse.ArgumentParser(description="Zet een foto, video of tekst om naar een ASCII-video.")
+    p = argparse.ArgumentParser(description="Turn a photo, video or text into an ASCII video.")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    # --- foto ---
-    f = sub.add_parser("foto", help="foto -> geanimeerde ASCII-video")
-    f.add_argument("pad", help="pad naar de foto (jpg, png, webp)")
-    f.add_argument("--effect", choices=list(ascii_foto.EFFECTS), default="opbouw")
-    f.add_argument("--duur", type=float, default=12, help="lengte in seconden (standaard 12)")
-    f.add_argument("--kleur", choices=ae.KLEURMODI, default="origineel")
-    f.add_argument("--seed", type=int, help="vaste willekeur, voor exact dezelfde video")
-    f.add_argument("--out", help="uitvoerbestand (standaard output\\<naam>_<effect>.mp4)")
+    # --- photo ---
+    f = sub.add_parser("photo", help="photo -> animated ASCII video")
+    f.add_argument("path", help="path to the photo (jpg, png, webp)")
+    f.add_argument("--effect", choices=list(ascii_photo.EFFECTS), default="build")
+    f.add_argument("--seconds", type=float, default=12, help="length in seconds (default 12)")
+    f.add_argument("--color", choices=ae.COLOR_MODES, default="original")
+    f.add_argument("--seed", type=int, help="fixed randomness, for exactly the same video")
+    f.add_argument("--out", help="output file (default output\\<name>_<effect>.mp4)")
+
+    # --- video ---
+    v = sub.add_parser("video", help="video -> ASCII video")
+    v.add_argument("path", help="path to the video (mp4, mov, avi, mkv, webm)")
+    v.add_argument("--color", choices=ae.COLOR_MODES, default="original")
+    v.add_argument("--max-seconds", type=float, help="only convert the first N seconds")
+    v.add_argument("--out", help="output file (default output\\<name>_ascii.mp4)")
 
     args = p.parse_args()
 
-    if args.cmd == "foto":
-        out = args.out or default_out(args.pad, args.effect)
-        ascii_foto.foto_to_video(args.pad, out, args.effect, args.duur, args.kleur, args.seed)
-        print(f"klaar: {out}")
+    if args.cmd == "photo":
+        out = args.out or default_out(args.path, args.effect)
+        ascii_photo.photo_to_video(args.path, out, args.effect, args.seconds, args.color, args.seed)
+    elif args.cmd == "video":
+        out = args.out or default_out(args.path, "ascii")
+        ascii_video.video_to_video(args.path, out, args.color, args.max_seconds)
+    print(f"done: {out}")
 
 
 if __name__ == "__main__":
