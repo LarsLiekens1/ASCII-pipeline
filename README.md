@@ -13,6 +13,20 @@ Turn a **photo**, a **video** or a **text** into a vertical ASCII-art video, rea
 
 ---
 
+## The easiest way: the dashboard
+
+Double-click **`start dashboard.bat`** (or run `python dashboard.py`). Your browser opens **ASCII studio** on `http://localhost:8765`:
+
+![dashboard](docs/dashboard.png)
+
+1. pick a tab: **photo**, **video**, **text** or **piece**
+2. drop your files on the dashed box, or click it to choose them
+3. click the photos or videos you want (more than one is fine), then pick the effect, colour and length
+4. press **Render**: the job goes into a queue and you see the progress and the time left
+5. the result appears under **Results**: hover to play, **download**, **copy captions** or **delete**
+
+It runs only on your own laptop (`127.0.0.1`) and uses Python's built-in web server, so there are no extra packages and it works offline. Close the black window to stop it.
+
 ## Contents
 
 1. [Install](#install)
@@ -92,6 +106,9 @@ ASCII-pipelines/
 ├── captions.py         caption + hashtags per platform
 ├── preview.py          output/index.html with every video
 ├── ascii_convert.py    the command line that ties it all together
+├── dashboard.py        local web dashboard (built-in http.server + a render queue)
+├── dashboard.html      the dashboard page (plain HTML, CSS and JavaScript)
+├── start dashboard.bat double-click to start the dashboard
 ├── test_engine.py      renders one test frame per colour mode
 ├── requirements.txt
 ├── docs/               images for this README

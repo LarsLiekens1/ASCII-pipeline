@@ -235,9 +235,14 @@ class CodePanel:
 
 
 # ---------------------------------------------------------------- progress
+PROGRESS_HOOK = None                                       # optional function(done, n, label), used by the dashboard
+
+
 def progress(k, n, t0, label=""):
     # one line in the terminal that overwrites itself (\r = back to the start of the line)
     done = k + 1
+    if PROGRESS_HOOK:
+        PROGRESS_HOOK(done, n, label)
     if done % 5 and done != n:                             # only every 5 frames: less terminal noise
         return
     sec = time.perf_counter() - t0
