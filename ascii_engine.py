@@ -1,5 +1,6 @@
 # ascii_engine.py — gedeelde render-engine: beeld -> rooster van tekens -> 1080x1920 frame -> mp4
 import subprocess
+import time
 from pathlib import Path
 
 import cv2
@@ -15,6 +16,7 @@ MAX_ROWS = H // CELL_H                    # 106 rijen
 RAMP = " .:-=+*#%@"                       # van donker naar licht
 GLITCH = "#@%&$*+=?!/\\<>"                # willekeurige tekens voor glitch-effecten
 BG = np.array([6, 8, 12], np.float32)     # bijna zwarte achtergrond
+KLEURMODI = ["origineel", "matrix", "wit"]
 
 FONT_PATHS = [
     "C:/Windows/Fonts/consola.ttf",                          # Consolas (Windows)
@@ -137,6 +139,18 @@ def render_grid(idx, colors, glow=0.8):
     region = frame[y0:y0 + rows * CELL_H, x0:x0 + cols * CELL_W]
     np.maximum(art, region, out=region)                                   # zwart wordt achtergrondkleur
     return frame
+
+
+# ---------------------------------------------------------------- voortgang
+def progress(k, n, t0, label=""):
+    # één regel in de terminal die zichzelf overschrijft (\r = terug naar begin van de regel)
+    done = k + 1
+    sec = time.perf_counter() - t0
+    eta = sec / done * (n - done)                          # geschatte resterende tijd
+    bar = "#" * int(30 * done / n)
+    print(f"\r{label} [{bar:<30}] {done}/{n}  {sec:5.1f}s  nog ~{eta:4.0f}s ", end="", flush=True)
+    if done == n:
+        print()                                            # nieuwe regel op het einde
 
 
 # ---------------------------------------------------------------- video wegschrijven
