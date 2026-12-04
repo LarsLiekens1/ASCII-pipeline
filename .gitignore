@@ -1,0 +1,5 @@
+# gegenereerde bestanden en eigen media niet in git
+output/
+input/
+__pycache__/
+*.tmp.mp4
