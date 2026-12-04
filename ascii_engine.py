@@ -1,6 +1,9 @@
 # ascii_engine.py — shared render engine: image -> grid of characters -> 1080x1920 frame -> mp4
+# used by photo, video, text AND the hand-made pieces (render_piece.py)
+import re
 import subprocess
 import time
+from functools import lru_cache
 from pathlib import Path
 
 import cv2
@@ -17,46 +20,54 @@ RAMP = " .:-=+*#%@"                       # dark -> bright
 GLITCH = "#@%&$*+=?!/\\<>"                # random characters for glitch effects
 BG = np.array([6, 8, 12], np.float32)     # near-black background
 COLOR_MODES = ["original", "matrix", "white"]
+CODE_H = 500                              # height of the code strip at the bottom (when it is on)
 
 FONT_PATHS = [
     "C:/Windows/Fonts/consola.ttf",                          # Consolas (Windows)
     "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",   # fallback (Linux)
     "DejaVuSansMono.ttf",                                    # fallback: let Pillow search
 ]
+FONT_BOLD_PATHS = [
+    "C:/Windows/Fonts/consolab.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+    "DejaVuSansMono-Bold.ttf",
+]
 
 
-# ---------------------------------------------------------------- glyph atlas
-def _load_font():
-    # first font that works, at the largest size where a character fits in 9 px
-    for path in FONT_PATHS:
+def font(size, bold=False):
+    # first monospace font that exists, in the requested size
+    for path in FONT_BOLD_PATHS if bold else FONT_PATHS:
         try:
-            ImageFont.truetype(path, 10)
+            return ImageFont.truetype(path, size)
         except OSError:
             continue
-        size = 10
-        while ImageFont.truetype(path, size + 1).getlength("M") <= CELL_W:
-            size += 1
-        return ImageFont.truetype(path, size)
     raise RuntimeError("No monospace font found (Consolas or DejaVu Sans Mono)")
 
 
-def _build_atlas():
-    # draw every ASCII character 32..126 ONCE as a greyscale mask (0..1) of 9x18 px
-    font = _load_font()
-    atlas = np.zeros((95, CELL_H, CELL_W), np.float32)
+# ---------------------------------------------------------------- glyph atlas
+@lru_cache(maxsize=None)                  # every cell size is built only once
+def get_atlas(cell_w=CELL_W, cell_h=CELL_H):
+    # draw every ASCII character 32..126 ONCE as a greyscale mask (0..1) of cell_w x cell_h px
+    size = 6
+    while font(size + 1).getlength("M") <= cell_w and font(size + 1).size < cell_h:
+        size += 1                                        # largest font where a character fits the cell
+    f = font(size)
+    atlas = np.zeros((95, cell_h, cell_w), np.float32)
     for i in range(95):
-        im = Image.new("L", (CELL_W, CELL_H), 0)
-        ImageDraw.Draw(im).text((CELL_W / 2, CELL_H / 2), chr(32 + i), font=font, anchor="mm", fill=255)
+        im = Image.new("L", (cell_w, cell_h), 0)
+        ImageDraw.Draw(im).text((cell_w / 2, cell_h / 2), chr(32 + i), font=f, anchor="mm", fill=255)
         atlas[i] = np.asarray(im, np.float32) / 255
     return atlas
 
 
-ATLAS = _build_atlas()                    # shape (95, 18, 9): index = ord(char) - 32
+ATLAS = get_atlas()                       # default: shape (95, 18, 9), index = ord(char) - 32
 
 
 def char_idx(text):
-    # text -> numpy array of atlas indices (unknown characters become a space)
-    return np.array([ord(c) - 32 if 32 <= ord(c) <= 126 else 0 for c in text], np.int32)
+    # text -> numpy array of atlas indices (characters outside 32..126 become a space)
+    codes = np.frombuffer(text.encode("utf-32-le"), np.uint32).astype(np.int32) - 32
+    codes[(codes < 0) | (codes > 94)] = 0
+    return codes
 
 
 RAMP_IDX = char_idx(RAMP)                 # the ramp as atlas indices
@@ -74,7 +85,7 @@ def load_image(path):
 
 
 def crop_to_grid(img, cols=COLS, rows=MAX_ROWS):
-    # cut out the centre so the aspect ratio matches the grid IN PIXELS (120*9 x 106*18)
+    # cut out the centre so the aspect ratio matches the grid IN PIXELS (cols*9 x rows*18)
     h, w = img.shape[:2]
     target = (cols * CELL_W) / (rows * CELL_H)           # wanted width / height
     if w / h > target:                                   # too wide -> cut left and right
@@ -84,6 +95,11 @@ def crop_to_grid(img, cols=COLS, rows=MAX_ROWS):
     nh = int(round(w / target))                          # too tall -> cut top and bottom
     y0 = (h - nh) // 2
     return img[y0:y0 + nh, :]
+
+
+def grid_rows(code=False):
+    # how many rows fit: the whole screen, or the part above the code strip
+    return (H - (CODE_H if code else 0)) // CELL_H
 
 
 # ---------------------------------------------------------------- image -> grid
@@ -119,26 +135,103 @@ def image_to_grid(img, cols=COLS, rows=MAX_ROWS, mode="original", smooth=None):
     return idx, _colors(small, lum, mode).astype(np.float32)
 
 
-# ---------------------------------------------------------------- grid -> frame
-def render_grid(idx, colors, glow=0.8):
-    # grid of characters + colours -> full 1080x1920 frame (uint8 RGB)
+# ---------------------------------------------------------------- grid -> image
+def compose(idx, colors, cell=(CELL_W, CELL_H), glow=0.8, bg=None):
+    # grid of characters + colours -> image of (rows*cell_h, cols*cell_w) px, uint8 RGB
+    # bg (optional): a background colour per cell, like the pieces use for their glow
+    cw, ch = cell
     rows, cols = idx.shape
-    ah, aw = rows * CELL_H, cols * CELL_W
-    # 1) grey mask: lay all glyphs side by side (rows, cols, 18, 9) -> (rows*18, cols*9)
-    mask = ATLAS[idx].transpose(0, 2, 1, 3).reshape(ah, aw)
-    # 2) colour image: stretch every cell to 9x18 px (NEAREST = blocks, no blur)
-    col = cv2.resize(colors.astype(np.float32), (aw, ah), interpolation=cv2.INTER_NEAREST)
+    ah, aw = rows * ch, cols * cw
+    # 1) grey mask: lay all glyphs side by side (rows, cols, ch, cw) -> (rows*ch, cols*cw)
+    mask = get_atlas(cw, ch)[idx].transpose(0, 2, 1, 3).reshape(ah, aw)
+    mask3 = cv2.merge([mask, mask, mask])
+    # 2) colour image: stretch every cell to cw x ch px (NEAREST = blocks, no blur)
+    col = cv2.resize(np.asarray(colors, np.float32), (aw, ah), interpolation=cv2.INTER_NEAREST)
     # 3) mask x colour = coloured characters
-    art = cv2.multiply(col, cv2.merge([mask, mask, mask]))
+    art = cv2.multiply(col, mask3)
     if glow > 0:                                                          # glow: add a blurred copy
-        art = cv2.scaleAdd(cv2.GaussianBlur(art, (0, 0), 5), glow, art)  # art + glow * blur
-    art = cv2.convertScaleAbs(art)                                        # fast to uint8 (clipped at 255)
+        art = cv2.scaleAdd(cv2.GaussianBlur(art, (0, 0), 5 * cw / CELL_W), glow, art)
+    if bg is not None:                                                    # background only where no ink
+        bgi = cv2.resize(np.asarray(bg, np.float32), (aw, ah), interpolation=cv2.INTER_NEAREST)
+        art = art + cv2.multiply(bgi, 1 - mask3)
+    return cv2.convertScaleAbs(art)                                       # fast to uint8 (clipped at 255)
+
+
+def render_grid(idx, colors, glow=0.8, area_h=H):
+    # grid -> full 1080x1920 frame; the art is centred in the top area_h pixels
+    art = compose(idx, colors, glow=glow)
+    ah, aw = art.shape[:2]
     frame = np.empty((H, W, 3), np.uint8)
     frame[:] = BG.astype(np.uint8)
-    y0, x0 = (H - ah) // 2, (W - aw) // 2                                 # centre vertically
+    y0, x0 = (area_h - ah) // 2, (W - aw) // 2                            # centre
     region = frame[y0:y0 + ah, x0:x0 + aw]
     np.maximum(art, region, out=region)                                   # black becomes background colour
     return frame
+
+
+# ---------------------------------------------------------------- code strip
+class CodePanel:
+    # a window with source code that scrolls exactly once per video (like the channel's videos)
+    KEYWORDS = r"\b(def|for|in|if|elif|else|return|import|from|while|and|or|not|lambda|range|True|False|None|with|as|yield|class)\b"
+
+    def __init__(self, source_path, box=None):
+        self.box = box or (40, H - CODE_H + 10, W - 40, H - 50)          # (x0, y0, x1, y1)
+        x0, y0, x1, y1 = self.box
+        self.pw, self.ph = x1 - x0 - 40, y1 - y0 - 70                     # visible code area
+        src = Path(source_path).read_text(encoding="utf-8")
+        self.code = self._draw_code(src)
+        self.code2 = np.concatenate([self.code, self.code])               # doubled: seamless wrap-around
+        # static part: rounded window, three dots, file name
+        panel = Image.new("RGB", (W, H), (0, 0, 0))
+        d = ImageDraw.Draw(panel)
+        d.rounded_rectangle(self.box, 22, fill=(14, 18, 24), outline=(40, 60, 70), width=2)
+        for k, c in enumerate([(255, 95, 87), (254, 188, 46), (40, 200, 64)]):
+            d.ellipse((x0 + 24 + k * 28, y0 + 22, x0 + 40 + k * 28, y0 + 38), fill=c)
+        d.text((x0 + 130, y0 + 30), Path(source_path).name, font=font(22), fill=(140, 150, 165), anchor="lm")
+        self.static = np.asarray(panel)[y0 - 2:y1 + 3]                    # only the strip itself
+        self.sy = y0 - 2
+
+    def _draw_code(self, src):
+        # render the whole source ONCE as a tall image, with simple syntax colours
+        f, lh = font(21), 28
+        lines = src.splitlines() + ["", ""]
+        im = Image.new("RGB", (self.pw, lh * len(lines)), (14, 18, 24))
+        d = ImageDraw.Draw(im)
+        for n, line in enumerate(lines):
+            y = n * lh
+            d.text((0, y), f"{n + 1:>3}", font=f, fill=(60, 70, 85))    # line numbers
+            x = 52
+            q, cut = None, len(line)                                     # find a '#' outside a string
+            for i, c in enumerate(line):
+                if c in "\"'" and q in (None, c):
+                    q = None if q else c
+                elif c == "#" and not q:
+                    cut = i
+                    break
+            body, comment = line[:cut], line[cut:]
+            for tok in re.split(r'("[^"]*"|\s+|[()\[\],:=+\-*/<>.])', body):
+                if not tok:
+                    continue
+                c = (200, 210, 220)
+                if re.fullmatch(self.KEYWORDS, tok):
+                    c = (120, 255, 200)
+                elif re.fullmatch(r"\d+(\.\d+)?", tok):
+                    c = (255, 190, 110)
+                elif tok.startswith('"'):
+                    c = (230, 160, 255)
+                d.text((x, y), tok, font=f, fill=c)
+                x += f.getlength(tok)
+            if comment:
+                d.text((x, y), comment, font=f, fill=(90, 120, 150))
+        return np.asarray(im)
+
+    def apply(self, frame, t):
+        # draw the panel on the frame; t = 0..1 -> scroll position
+        frame[self.sy:self.sy + len(self.static)] = self.static
+        off = int(t * len(self.code)) % len(self.code)
+        x0, y0 = self.box[0] + 20, self.box[1] + 58
+        frame[y0:y0 + self.ph, x0:x0 + self.pw] = self.code2[off:off + self.ph]
+        return frame
 
 
 # ---------------------------------------------------------------- progress
@@ -183,3 +276,19 @@ class VideoWriter:
 
     def __exit__(self, *exc):
         self.close()
+
+
+def write_video(out, grids, n, label="", code_file=None, glow=0.8):
+    # shared render loop: grids = generator of (idx, colors) -> frames -> mp4
+    # code_file: show this source file in a scrolling code strip at the bottom
+    panel = CodePanel(code_file) if code_file else None
+    area_h = H - CODE_H if panel else H
+    t0 = time.perf_counter()
+    with VideoWriter(out) as vw:
+        for k, (idx, colors) in enumerate(grids):
+            frame = render_grid(idx, colors, glow, area_h)
+            if panel:
+                panel.apply(frame, k / n)
+            vw.write(frame)
+            progress(k, n, t0, label)
+    return out

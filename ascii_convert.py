@@ -4,6 +4,8 @@
 #   python ascii_convert.py video input\video\wave.mp4 --color matrix
 #   python ascii_convert.py text "MERRY|XMAS" --style fire
 #   python ascii_convert.py batch
+#   python ascii_convert.py piece ..\ascii\ascii-art-repo\pieces\001_donut.py
+#   add --code to photo / video / text / batch to show the source code at the bottom
 import argparse
 import time
 from pathlib import Path
@@ -12,6 +14,7 @@ import ascii_engine as ae
 import ascii_photo
 import ascii_text
 import ascii_video
+import render_piece
 
 INPUT, OUTPUT = Path("input"), Path("output")
 PHOTO_EXT = {".jpg", ".jpeg", ".png", ".webp"}
@@ -24,21 +27,21 @@ def out_path(name, suffix):
 
 
 # ---------------------------------------------------------------- one job per input type
-def run_photo(path, effect, seconds, color, seed=None, out=None):
+def run_photo(path, effect, seconds, color, seed=None, out=None, code=False):
     out = Path(out or out_path(Path(path).stem, effect))
-    ascii_photo.photo_to_video(path, out, effect, seconds, color, seed)
+    ascii_photo.photo_to_video(path, out, effect, seconds, color, seed, code)
     return out
 
 
-def run_video(path, color, max_seconds=None, out=None):
+def run_video(path, color, max_seconds=None, out=None, code=False):
     out = Path(out or out_path(Path(path).stem, "ascii"))
-    ascii_video.video_to_video(path, out, color, max_seconds)
+    ascii_video.video_to_video(path, out, color, max_seconds, code)
     return out
 
 
-def run_text(text, style, seconds, seed=None, out=None):
+def run_text(text, style, seconds, seed=None, out=None, code=False):
     out = Path(out or out_path("text_" + ascii_text.slug(text), style))
-    ascii_text.text_to_video(text, out, style, seconds, seed)
+    ascii_text.text_to_video(text, out, style, seconds, seed, code)
     return out
 
 
@@ -50,11 +53,13 @@ def batch(args):
     for p in sorted((INPUT / "photo").iterdir()):
         if p.suffix.lower() in PHOTO_EXT:
             o = out_path(p.stem, args.effect)
-            jobs.append((f"photo {p.name}", o, lambda p=p, o=o: run_photo(p, args.effect, args.seconds, args.color, out=o)))
+            jobs.append((f"photo {p.name}", o, lambda p=p, o=o: run_photo(
+                p, args.effect, args.seconds, args.color, out=o, code=args.code)))
     for p in sorted((INPUT / "video").iterdir()):
         if p.suffix.lower() in VIDEO_EXT:
             o = out_path(p.stem, "ascii")
-            jobs.append((f"video {p.name}", o, lambda p=p, o=o: run_video(p, args.color, args.max_seconds, out=o)))
+            jobs.append((f"video {p.name}", o, lambda p=p, o=o: run_video(
+                p, args.color, args.max_seconds, out=o, code=args.code)))
     text_file = INPUT / "text.txt"
     if text_file.exists():
         # utf-8-sig: also removes the invisible BOM that Notepad puts at the start of a file
@@ -62,7 +67,8 @@ def batch(args):
             line = line.strip()
             if line and not line.startswith("#"):              # skip empty lines and comments
                 o = out_path("text_" + ascii_text.slug(line), args.style)
-                jobs.append((f"text '{line}'", o, lambda s=line, o=o: run_text(s, args.style, 8, out=o)))
+                jobs.append((f"text '{line}'", o, lambda s=line, o=o: run_text(
+                    s, args.style, 8, out=o, code=args.code)))
 
     if not jobs:
         print("Nothing to do: put photos in input\\photo, videos in input\\video or lines in input\\text.txt")
@@ -120,13 +126,28 @@ def main():
     b.add_argument("--max-seconds", type=float, help="max length for videos")
     b.add_argument("--force", action="store_true", help="also redo videos that already exist")
 
+    pc = sub.add_parser("piece", help="render a hand-made piece (pieces\\NNN_name.py) or a folder of pieces")
+    pc.add_argument("path", help="a piece .py file or a folder with pieces")
+    pc.add_argument("--seconds", type=float, help="length (default: SECONDS of the piece, or 12)")
+    pc.add_argument("--out", help="output file (only for a single piece)")
+
+    for sp in (f, v, t, b):                                     # every input type can show its code
+        sp.add_argument("--code", action="store_true", help="show the source code scrolling at the bottom")
+
     args = p.parse_args()
     if args.cmd == "photo":
-        out = run_photo(args.path, args.effect, args.seconds, args.color, args.seed, args.out)
+        out = run_photo(args.path, args.effect, args.seconds, args.color, args.seed, args.out, args.code)
     elif args.cmd == "video":
-        out = run_video(args.path, args.color, args.max_seconds, args.out)
+        out = run_video(args.path, args.color, args.max_seconds, args.out, args.code)
     elif args.cmd == "text":
-        out = run_text(args.text, args.style, args.seconds, args.seed, args.out)
+        out = run_text(args.text, args.style, args.seconds, args.seed, args.out, args.code)
+    elif args.cmd == "piece":
+        path = Path(args.path)
+        files = sorted(path.glob("[0-9][0-9][0-9]_*.py")) if path.is_dir() else [path]
+        for fp in files:
+            out = render_piece.render_piece(fp, args.out if len(files) == 1 else None, args.seconds)
+            print(f"done: {out}")
+        return
     else:
         return batch(args)
     print(f"done: {out}")

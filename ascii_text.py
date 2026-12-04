@@ -2,7 +2,6 @@
 # a "|" in the text starts a new line, e.g. "MERRY|XMAS"
 import re
 import textwrap
-import time
 
 import cv2
 import numpy as np
@@ -139,12 +138,8 @@ def text_frames(text, n, style, rng, rows=ae.MAX_ROWS, cols=ae.COLS):
         yield idx, colors * min(fade_in, fade_out)
 
 
-def text_to_video(text, out, style="rainbow", seconds=8, seed=None):
+def text_to_video(text, out, style="rainbow", seconds=8, seed=None, code=False):
     n = int(round(seconds * ae.FPS))
     rng = np.random.default_rng(seed)
-    t0 = time.perf_counter()
-    with ae.VideoWriter(out) as vw:
-        for k, (idx, colors) in enumerate(text_frames(text, n, style, rng)):
-            vw.write(ae.render_grid(idx, colors))
-            ae.progress(k, n, t0, style)
-    return out
+    grids = text_frames(text, n, style, rng, rows=ae.grid_rows(code))
+    return ae.write_video(out, grids, n, style, __file__ if code else None)
