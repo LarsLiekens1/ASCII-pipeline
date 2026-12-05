@@ -2,7 +2,8 @@
 
 Turn a **photo**, a **video** or a **text** into a vertical ASCII-art video, ready for TikTok, YouTube Shorts and Instagram Reels.
 
-- 1080×1920 (9:16), 30 fps, H.264 mp4, **no sound** (add your music while uploading)
+- 1080×1920 (9:16) by default, or square, 4:5, 16:9 or the **original shape** of your photo or video
+- 30 fps, H.264 mp4, **no sound** (add your music while uploading)
 - bright, saturated colours with a glow around the characters
 - 100% free and offline: plain Python, no paid APIs, no GPU, runs on a normal Windows laptop
 - your original files are never changed
@@ -19,7 +20,7 @@ Double-click **`start dashboard.bat`** (or run `python dashboard.py`). Your brow
 
 1. pick a tab: **photo**, **video**, **text** or **piece**
 2. drop your files on the dashed box, or click it to choose them
-3. click the photos or videos you want (more than one is fine), then pick the effect, colour and length
+3. click the photos or videos you want (more than one is fine), then pick the effect, colour, format and length
 4. press **Render**: the job goes into a queue and you see the progress and the time left
 5. the result appears under **Results**: hover to play, **download**, **copy captions** or **delete**
 
@@ -91,6 +92,23 @@ python ascii_convert.py preview
 ```
 
 Add `--code` to `photo`, `video`, `text` or `batch` to show the source code scrolling at the bottom of the video, like on the channel.
+
+Add `--format` to choose another shape than 9:16:
+
+| format | size | for |
+|---|---|---|
+| `vertical` (default) | 1080×1920 (9:16) | TikTok, YouTube Shorts, Instagram Reels |
+| `portrait` | 1080×1350 (4:5) | Instagram feed |
+| `square` | 1080×1080 (1:1) | square posts |
+| `landscape` | 1920×1080 (16:9) | YouTube, normal video |
+| `original` | same shape as the source, longest side 1920 px | nothing is cropped |
+
+```bash
+python ascii_convert.py photo input\photo\cat.jpg --format original
+python ascii_convert.py video inputideoeach.mp4 --format landscape
+```
+
+The grid simply grows with the frame: 9×18 px cells, so 1920 px wide = 213 columns. Text has no original shape, so `original` falls back to 9:16 there. Pieces keep their own 9:16 layout.
 
 ## Folder structure
 
@@ -388,10 +406,10 @@ This builds `output/index.html`, one offline page with every video grouped into 
 
 | command | options | output |
 |---|---|---|
-| `photo <file>` | `--effect plain\|build\|wave\|zoom` · `--seconds 12` · `--color original\|matrix\|white` · `--seed N` · `--code` · `--out` | `output/<name>_<effect>.mp4` |
-| `video <file>` | `--color ...` · `--max-seconds N` · `--code` · `--out` | `output/<name>_ascii.mp4` |
-| `text "<text>"` | `--style rainbow\|fire\|matrix` · `--seconds 8` · `--seed N` · `--code` · `--out` | `output/text_<text>_<style>.mp4` |
-| `batch` | `--effect` · `--seconds` · `--color` · `--style` · `--max-seconds` · `--force` · `--code` | everything in `input/`, skips what already exists |
+| `photo <file>` | `--effect plain\|build\|wave\|zoom` · `--format vertical\|portrait\|square\|landscape\|original` · `--seconds 12` · `--color original\|matrix\|white` · `--seed N` · `--code` · `--out` | `output/<name>_<effect>.mp4` |
+| `video <file>` | `--color ...` · `--format ...` · `--max-seconds N` · `--code` · `--out` | `output/<name>_ascii.mp4` |
+| `text "<text>"` | `--style rainbow\|fire\|matrix` · `--format ...` · `--seconds 8` · `--seed N` · `--code` · `--out` | `output/text_<text>_<style>.mp4` |
+| `batch` | `--effect` · `--format` · `--seconds` · `--color` · `--style` · `--max-seconds` · `--force` · `--code` | everything in `input/`, skips what already exists |
 | `piece <file or folder>` | `--seconds` · `--out` | `output/pieces/<piece>.mp4` |
 | `check [files]` | | brightness report (default: all of `output/`) |
 | `preview` | | `output/index.html`, opened in the browser |

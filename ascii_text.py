@@ -138,8 +138,10 @@ def text_frames(text, n, style, rng, rows=ae.MAX_ROWS, cols=ae.COLS):
         yield idx, colors * min(fade_in, fade_out)
 
 
-def text_to_video(text, out, style="rainbow", seconds=8, seed=None, code=False):
+def text_to_video(text, out, style="rainbow", seconds=8, seed=None, code=False, fmt="vertical"):
     n = int(round(seconds * ae.FPS))
     rng = np.random.default_rng(seed)
-    grids = text_frames(text, n, style, rng, rows=ae.grid_rows(code))
-    return ae.write_video(out, grids, n, style, __file__ if code else None)
+    size = ae.output_size(fmt)                          # text has no "original" shape -> falls back to vertical
+    cols, rows = ae.grid_size(size, code)
+    grids = text_frames(text, n, style, rng, rows=rows, cols=cols)
+    return ae.write_video(out, grids, n, style, __file__ if code else None, size=size)

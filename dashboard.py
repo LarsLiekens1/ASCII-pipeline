@@ -67,22 +67,26 @@ def make_job(spec):
     # check what the page sent and turn it into a job that the worker can run
     kind = spec.get("kind")
     code = bool(spec.get("code"))
-    tag = "_code" if code else ""
+    fmt = pick(spec.get("format"), ae.FORMATS, "vertical")
+    if kind == "text" and fmt == "original":                # a text has no original shape
+        fmt = "vertical"
+    tag = ("_code" if code else "") + ("" if fmt == "vertical" else "_" + fmt)
+    shape = "" if fmt == "vertical" else f" · {fmt}"
     if kind == "photo":
         path = safe_file(INPUT / "photo", spec.get("file"))
         effect = pick(spec.get("effect"), ascii_photo.EFFECTS, "plain")
         color = pick(spec.get("color"), ae.COLOR_MODES, "original")
         seconds = number(spec.get("seconds"), 2, 60, 12)
         out = OUTPUT / f"{path.stem}_{effect}_{color}{tag}.mp4"
-        title = f"{path.name} · {effect} · {color}"
-        run = lambda: cli.run_photo(path, effect, seconds, color, out=out, code=code)
+        title = f"{path.name} · {effect} · {color}{shape}"
+        run = lambda: cli.run_photo(path, effect, seconds, color, out=out, code=code, fmt=fmt)
     elif kind == "video":
         path = safe_file(INPUT / "video", spec.get("file"))
         color = pick(spec.get("color"), ae.COLOR_MODES, "original")
         max_s = number(spec.get("max_seconds"), 0, 600, 0) or None          # 0 = the whole video
         out = OUTPUT / f"{path.stem}_ascii_{color}{tag}.mp4"
-        title = f"{path.name} · {color}" + (f" · first {max_s:.0f}s" if max_s else "")
-        run = lambda: cli.run_video(path, color, max_s, out=out, code=code)
+        title = f"{path.name} · {color}{shape}" + (f" · first {max_s:.0f}s" if max_s else "")
+        run = lambda: cli.run_video(path, color, max_s, out=out, code=code, fmt=fmt)
     elif kind == "text":
         text = str(spec.get("text", "")).strip()[:80]
         if not text.replace("|", "").strip():
@@ -90,16 +94,17 @@ def make_job(spec):
         style = pick(spec.get("style"), ascii_text.STYLES, "rainbow")
         seconds = number(spec.get("seconds"), 2, 60, 8)
         out = OUTPUT / f"text_{ascii_text.slug(text)}_{style}{tag}.mp4"
-        title = f'"{text}" · {style}'
-        run = lambda: cli.run_text(text, style, seconds, out=out, code=code)
+        title = f'"{text}" · {style}{shape}'
+        run = lambda: cli.run_text(text, style, seconds, out=out, code=code, fmt=fmt)
     elif kind == "piece":
         path = safe_file(PIECES, spec.get("file"))
         seconds = number(spec.get("seconds"), 0, 60, 0) or None              # 0 = the piece's own length
         title = f"piece {path.stem}"
+        out = OUTPUT / "pieces" / f"{path.stem}.mp4"
         run = lambda: cli.run_piece(path, seconds)
     else:
         raise ValueError("Unknown kind")
-    return {"id": len(jobs) + 1, "title": title, "kind": kind, "status": "queued",
+    return {"id": len(jobs) + 1, "title": title, "kind": kind, "status": "queued", "target": out.resolve(),
             "done": 0, "n": 0, "started": 0, "ended": 0, "error": "", "out": "", "run": run}
 
 
@@ -130,10 +135,15 @@ def state():
     }
     pieces = sorted(p.name for p in PIECES.glob("[0-9][0-9][0-9]_*.py")) if PIECES.exists() else []
     outputs = []
+    busy = current["target"] if current else None          # the video that is being written right now
     for v in sorted(OUTPUT.rglob("*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True):
+        if v.resolve() == busy:                             # not finished yet: show it when it is done
+            continue
         st = v.stat()
         cap = v.with_suffix(".txt")
+        vw, vh = video_size(v)
         outputs.append({"path": v.relative_to(OUTPUT).as_posix(), "name": v.name, "size": st.st_size,
+                        "w": vw, "h": vh,
                         "time": st.st_mtime, "rejected": "rejected" in v.parts, "piece": "pieces" in v.parts,
                         "captions": cap.read_text(encoding="utf-8") if cap.exists() else ""})
     now = time.time()
@@ -141,10 +151,22 @@ def state():
                 | {"elapsed": ((j["ended"] or now) - j["started"]) if j["started"] else 0}
                 for j in jobs[-25:]]
     return {"inputs": inputs, "pieces": pieces, "outputs": outputs, "jobs": job_list,
-            "options": {"effects": list(ascii_photo.EFFECTS), "colors": ae.COLOR_MODES, "styles": ascii_text.STYLES}}
+            "options": {"effects": list(ascii_photo.EFFECTS), "colors": ae.COLOR_MODES, "styles": ascii_text.STYLES,
+                        "formats": list(ae.FORMATS)}}
 
 
 thumbs = {}                                                 # (path, modified time) -> jpg bytes
+sizes = {}                                                  # (path, modified time) -> (width, height)
+
+
+def video_size(path):
+    # width and height of a video, read once and remembered
+    key = (path, path.stat().st_mtime)
+    if key not in sizes:
+        cap = cv2.VideoCapture(str(path))
+        sizes[key] = (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or 9, int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 16)
+        cap.release()
+    return sizes[key]
 
 
 def thumbnail(path):
@@ -157,7 +179,8 @@ def thumbnail(path):
         cap.release()
         if not ok:
             return None
-        frame = cv2.resize(frame, (360, 640), interpolation=cv2.INTER_AREA)
+        h, w = frame.shape[:2]
+        frame = cv2.resize(frame, (360, max(1, round(360 * h / w))), interpolation=cv2.INTER_AREA)   # keep the shape
         thumbs[key] = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes()
     return thumbs[key]
 

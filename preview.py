@@ -17,7 +17,7 @@ PAGE = """<!doctype html>
   .grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px; padding: 0 32px 32px; }}
   .card {{ background: #0e1218; border: 1px solid #1c2630; border-radius: 14px; overflow: hidden; }}
   .card.rejected {{ border-color: #ff5f57; }}
-  video {{ width: 100%; aspect-ratio: 9 / 16; display: block; background: #000; }}
+  video {{ width: 100%; max-height: 480px; object-fit: contain; display: block; background: #000; }}
   .info {{ padding: 10px 12px; }}
   .name {{ color: #fff; word-break: break-all; }}
   .meta {{ color: #6e7d8c; font-size: 13px; }}

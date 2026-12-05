@@ -81,6 +81,15 @@
   .opt.on { border-color: var(--text); }
   .opt .name { font-size: 14px; }
   .opt .desc { font-size: 12px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
+  .opts.formats { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .opts.formats.four { grid-template-columns: repeat(4, 1fr); }
+  .opts.formats .opt { padding: 10px 4px 8px; text-align: center; }
+  .shape { height: 26px; display: flex; align-items: center; justify-content: center; }
+  .shape span { display: block; border: 1px solid var(--muted); }
+  .opt.on .shape span { border-color: var(--text); }
+  .shape span.dashed { border-style: dashed; }
+  .opts.formats .name { font-size: 13px; margin-top: 4px; }
+  .opts.formats .desc { font-size: 11px; margin-top: 0; }
 
   /* --- sliders and switches --- */
   .slider { display: flex; align-items: center; gap: 14px; }
@@ -113,7 +122,7 @@
                    border-bottom: 1px solid transparent; }
   .filter button.on { color: var(--text); border-bottom-color: var(--text); }
   .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 28px 20px; }
-  .vid video { width: 100%; aspect-ratio: 9 / 16; display: block; background: #000; cursor: pointer; outline: 1px solid var(--line); }
+  .vid video { width: 100%; aspect-ratio: 9 / 16; max-height: 420px; object-fit: contain; display: block; background: #000; cursor: pointer; outline: 1px solid var(--line); }
   .vid.new video { outline-color: var(--text); }
   .vid .name { margin-top: 10px; font-size: 13px; word-break: break-all; }
   .vid .meta { font-size: 12px; color: var(--muted); }
@@ -137,7 +146,7 @@
 <div id="offline">The dashboard is not running anymore. Start it again with <b>python dashboard.py</b>.</div>
 <header>
   <h1>ASCII Studio</h1>
-  <div class="sub">photo, video or text to a 1080 × 1920 ASCII video</div>
+  <div class="sub">photo, video or text to an ASCII video</div>
   <div class="spacer"></div>
   <button class="link" onclick="openFolder('input')">input folder</button>
   <button class="link" onclick="openFolder('output')">output folder</button>
@@ -172,6 +181,8 @@
       </div>
       <div class="label">Colour</div>
       <div class="opts" id="color-photo"></div>
+      <div class="label">Format</div>
+      <div class="opts formats" id="format-photo"></div>
       <div class="label">Length</div>
       <div class="slider"><input type="range" id="p-seconds" min="4" max="30" value="12"><output></output></div>
       <label class="switch"><input type="checkbox" id="p-code"> Show the code strip at the bottom</label>
@@ -189,6 +200,8 @@
       <div class="files" id="video-files"></div>
       <div class="label">Colour</div>
       <div class="opts" id="color-video"></div>
+      <div class="label">Format</div>
+      <div class="opts formats" id="format-video"></div>
       <div class="label">Max length</div>
       <div class="slider"><input type="range" id="v-seconds" min="0" max="60" value="0"><output></output></div>
       <div class="hint">Every frame becomes ASCII, nothing else is added. 0 = the whole video.</div>
@@ -207,6 +220,8 @@
         <div class="opt" data-v="fire"><div class="name">Fire</div><div class="desc">red to yellow, flickering</div></div>
         <div class="opt" data-v="matrix"><div class="name">Matrix</div><div class="desc">green, with falling code</div></div>
       </div>
+      <div class="label">Format</div>
+      <div class="opts formats four" id="format-text"></div>
       <div class="label">Length</div>
       <div class="slider"><input type="range" id="t-seconds" min="4" max="20" value="8"><output></output></div>
       <label class="switch"><input type="checkbox" id="t-code"> Show the code strip at the bottom</label>
@@ -258,7 +273,8 @@ const secs = s => s < 60 ? `${Math.round(s)}s` : `${Math.floor(s / 60)}m ${Math.
 let S = null;                                   // the latest state from the server
 let tab = "photo";
 const sel = {photo: new Set(), video: new Set(), piece: null};
-const opt = {effect: "plain", "color-photo": "original", "color-video": "original", style: "rainbow"};
+const opt = {effect: "plain", "color-photo": "original", "color-video": "original", style: "rainbow",
+             "format-photo": "vertical", "format-video": "vertical", "format-text": "vertical"};
 let filter = "all";
 const keys = {};                                // only redraw a list when it really changed
 const seenOutputs = new Set();
@@ -304,7 +320,19 @@ for (const id of ["color-photo", "color-video"]) {
     `<div class="opt${v === "original" ? " on" : ""}" data-v="${v}"><div class="name">${name}</div>
      <div class="desc">${d}</div></div>`).join("");
 }
-for (const id of ["effect", "color-photo", "color-video", "style"]) {
+// format cards: a small outlined box shows the shape
+const FORMAT_INFO = {
+  vertical: ["9:16", "TikTok", 12, 22], portrait: ["4:5", "Insta feed", 16, 20], square: ["1:1", "square", 19, 19],
+  landscape: ["16:9", "YouTube", 26, 15], original: ["Original", "as filmed", 20, 16],
+};
+for (const id of ["format-photo", "format-video", "format-text"]) {
+  $("#" + id).innerHTML = Object.entries(FORMAT_INFO)
+    .filter(([v]) => !(id === "format-text" && v === "original"))           // text has no original shape
+    .map(([v, [name, d, w, h]]) => `<div class="opt${v === "vertical" ? " on" : ""}" data-v="${v}" title="${v}">
+      <div class="shape"><span class="${v === "original" ? "dashed" : ""}" style="width:${w}px;height:${h}px"></span></div>
+      <div class="name">${name}</div><div class="desc">${d}</div></div>`).join("");
+}
+for (const id of ["effect", "color-photo", "color-video", "style", "format-photo", "format-video", "format-text"]) {
   $("#" + id).addEventListener("click", e => {
     const o = e.target.closest(".opt");
     if (!o) return;
@@ -419,11 +447,11 @@ function updateButtons() {
 async function render(kind) {
   const specs = [];
   if (kind === "photo") for (const f of sel.photo)
-    specs.push({kind, file: f, effect: opt.effect, color: opt["color-photo"], seconds: +$("#p-seconds").value, code: $("#p-code").checked});
+    specs.push({kind, file: f, effect: opt.effect, color: opt["color-photo"], format: opt["format-photo"], seconds: +$("#p-seconds").value, code: $("#p-code").checked});
   if (kind === "video") for (const f of sel.video)
-    specs.push({kind, file: f, color: opt["color-video"], max_seconds: +$("#v-seconds").value, code: $("#v-code").checked});
+    specs.push({kind, file: f, color: opt["color-video"], format: opt["format-video"], max_seconds: +$("#v-seconds").value, code: $("#v-code").checked});
   if (kind === "text")
-    specs.push({kind, text: $("#t-text").value, style: opt.style, seconds: +$("#t-seconds").value, code: $("#t-code").checked});
+    specs.push({kind, text: $("#t-text").value, style: opt.style, format: opt["format-text"], seconds: +$("#t-seconds").value, code: $("#t-code").checked});
   if (kind === "piece")
     specs.push({kind, file: sel.piece, seconds: +$("#pc-seconds").value});
   try {
@@ -471,9 +499,9 @@ function drawResults() {
     const isNew = !firstLoad && !seenOutputs.has(o.path + o.time);
     return `<div class="vid${isNew ? " new" : ""}">
       <video src="${url("output", o.path)}?v=${o.time}" poster="${url("thumb/output", o.path)}?v=${o.time}"
-             muted loop playsinline preload="none"></video>
+             style="aspect-ratio:${o.w} / ${o.h}" muted loop playsinline preload="none"></video>
       <div class="name">${esc(o.name)}</div>
-      <div class="meta">${new Date(o.time * 1000).toLocaleString()} · ${mb(o.size)}</div>
+      <div class="meta">${o.w}×${o.h} · ${mb(o.size)} · ${new Date(o.time * 1000).toLocaleDateString()}</div>
       ${o.rejected ? `<div class="warn">Too dark, better not to upload</div>` : ""}
       <div class="actions">
         <a class="link" href="${url("output", o.path)}" download="${esc(o.name)}">Download</a>

@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 import imageio_ffmpeg
 
 # --- fixed settings ---
-W, H, FPS = 1080, 1920, 30                # 9:16, 30 frames per second
+W, H, FPS = 1080, 1920, 30                # default size: 9:16, 30 frames per second
 CELL_W, CELL_H = 9, 18                    # one cell = 9x18 px (characters are 2x taller than wide)
 COLS = W // CELL_W                        # 120 columns
 MAX_ROWS = H // CELL_H                    # 106 rows
@@ -20,7 +20,13 @@ RAMP = " .:-=+*#%@"                       # dark -> bright
 GLITCH = "#@%&$*+=?!/\\<>"                # random characters for glitch effects
 BG = np.array([6, 8, 12], np.float32)     # near-black background
 COLOR_MODES = ["original", "matrix", "white"]
-CODE_H = 500                              # height of the code strip at the bottom (when it is on)
+FORMATS = {                               # output size in px (width, height)
+    "vertical": (1080, 1920),             # 9:16  TikTok, YouTube Shorts, Instagram Reels
+    "portrait": (1080, 1350),             # 4:5   Instagram feed
+    "square": (1080, 1080),               # 1:1
+    "landscape": (1920, 1080),            # 16:9  YouTube, normal video
+    "original": None,                     # same shape as the photo / video (longest side 1920 px)
+}
 
 FONT_PATHS = [
     "C:/Windows/Fonts/consola.ttf",                          # Consolas (Windows)
@@ -97,9 +103,25 @@ def crop_to_grid(img, cols=COLS, rows=MAX_ROWS):
     return img[y0:y0 + nh, :]
 
 
-def grid_rows(code=False):
-    # how many rows fit: the whole screen, or the part above the code strip
-    return (H - (CODE_H if code else 0)) // CELL_H
+def output_size(fmt="vertical", src=None):
+    # format name -> (width, height) in px; src = (width, height) of the photo/video, used by "original"
+    if fmt != "original" or not src:
+        return FORMATS.get(fmt) or FORMATS["vertical"]
+    sw, sh = src
+    scale = 1920 / max(sw, sh)                           # longest side becomes 1920 px
+    w, h = max(360, sw * scale), max(360, sh * scale)    # not too thin for extreme panoramas
+    return int(w) // 2 * 2, int(h) // 2 * 2              # H.264 needs even sizes
+
+
+def code_height(h):
+    # the code strip takes about a quarter of the height (500 px in a 1920 px video)
+    return int(h * 0.26)
+
+
+def grid_size(size=(W, H), code=False):
+    # how many columns and rows fit: the whole frame, or the part above the code strip
+    w, h = size
+    return w // CELL_W, (h - (code_height(h) if code else 0)) // CELL_H
 
 
 # ---------------------------------------------------------------- image -> grid
@@ -157,13 +179,15 @@ def compose(idx, colors, cell=(CELL_W, CELL_H), glow=0.8, bg=None):
     return cv2.convertScaleAbs(art)                                       # fast to uint8 (clipped at 255)
 
 
-def render_grid(idx, colors, glow=0.8, area_h=H):
-    # grid -> full 1080x1920 frame; the art is centred in the top area_h pixels
+def render_grid(idx, colors, glow=0.8, area_h=None, size=(W, H)):
+    # grid -> full frame of size (w, h); the art is centred in the top area_h pixels
+    w, h = size
+    area_h = area_h or h
     art = compose(idx, colors, glow=glow)
     ah, aw = art.shape[:2]
-    frame = np.empty((H, W, 3), np.uint8)
+    frame = np.empty((h, w, 3), np.uint8)
     frame[:] = BG.astype(np.uint8)
-    y0, x0 = (area_h - ah) // 2, (W - aw) // 2                            # centre
+    y0, x0 = (area_h - ah) // 2, (w - aw) // 2                            # centre
     region = frame[y0:y0 + ah, x0:x0 + aw]
     np.maximum(art, region, out=region)                                   # black becomes background colour
     return frame
@@ -174,15 +198,16 @@ class CodePanel:
     # a window with source code that scrolls exactly once per video (like the channel's videos)
     KEYWORDS = r"\b(def|for|in|if|elif|else|return|import|from|while|and|or|not|lambda|range|True|False|None|with|as|yield|class)\b"
 
-    def __init__(self, source_path, box=None):
-        self.box = box or (40, H - CODE_H + 10, W - 40, H - 50)          # (x0, y0, x1, y1)
+    def __init__(self, source_path, box=None, size=(W, H)):
+        w, h = size
+        self.box = box or (40, h - code_height(h) + 10, w - 40, h - 50)  # (x0, y0, x1, y1)
         x0, y0, x1, y1 = self.box
         self.pw, self.ph = x1 - x0 - 40, y1 - y0 - 70                     # visible code area
         src = Path(source_path).read_text(encoding="utf-8")
         self.code = self._draw_code(src)
         self.code2 = np.concatenate([self.code, self.code])               # doubled: seamless wrap-around
         # static part: rounded window, three dots, file name
-        panel = Image.new("RGB", (W, H), (0, 0, 0))
+        panel = Image.new("RGB", (w, h), (0, 0, 0))
         d = ImageDraw.Draw(panel)
         d.rounded_rectangle(self.box, 22, fill=(14, 18, 24), outline=(40, 60, 70), width=2)
         for k, c in enumerate([(255, 95, 87), (254, 188, 46), (40, 200, 64)]):
@@ -256,10 +281,11 @@ def progress(k, n, t0, label=""):
 # ---------------------------------------------------------------- writing video
 class VideoWriter:
     # frames as raw bytes through a pipe to ffmpeg -> mp4 (H.264, 30 fps, no sound)
-    def __init__(self, path, fps=FPS):
+    def __init__(self, path, fps=FPS, size=(W, H)):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
+        w, h = size
         cmd = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error",
-               "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-",
+               "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
                "-an",                                     # no sound
                "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
                "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path)]
@@ -267,7 +293,7 @@ class VideoWriter:
         self.count = 0
 
     def write(self, frame):
-        self.proc.stdin.write(frame.tobytes())            # frame = uint8 (1920, 1080, 3) RGB
+        self.proc.stdin.write(frame.tobytes())            # frame = uint8 (h, w, 3) RGB
         self.count += 1
 
     def close(self):
@@ -283,19 +309,19 @@ class VideoWriter:
         self.close()
 
 
-def write_video(out, grids, n, label="", code_file=None, glow=0.8):
-    # shared render loop: grids = generator of (idx, colors) -> frames -> mp4
+def write_video(out, grids, n, label="", code_file=None, glow=0.8, size=(W, H)):
+    # shared render loop: grids = generator of (idx, colors) -> frames -> mp4 of size (w, h)
     # code_file: show this source file in a scrolling code strip at the bottom
-    panel = CodePanel(code_file) if code_file else None
-    area_h = H - CODE_H if panel else H
+    panel = CodePanel(code_file, size=size) if code_file else None
+    area_h = size[1] - code_height(size[1]) if panel else size[1]
     t0 = time.perf_counter()
     prev = None                                            # (idx, colors, frame) of the last render
-    with VideoWriter(out) as vw:
+    with VideoWriter(out, size=size) as vw:
         for k, (idx, colors) in enumerate(grids):
             if prev and idx is prev[0] and colors is prev[1]:
                 frame = prev[2]                            # same grid as last frame: reuse, don't render again
             else:
-                frame = render_grid(idx, colors, glow, area_h)
+                frame = render_grid(idx, colors, glow, area_h, size)
                 prev = (idx, colors, frame)
             if panel:
                 frame = panel.apply(frame.copy(), k / n)   # the code scrolls, so draw on a copy

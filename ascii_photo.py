@@ -7,11 +7,15 @@ import ascii_engine as ae
 PX_W, PX_H = 4, 8                       # working image: 4x8 px per cell (same 1:2 ratio as 9x18)
 
 
-def prepare(path, rows):
-    # read the photo (the original is never touched), crop the centre and shrink: once, outside the loop
-    img = ae.load_image(path)
-    img = ae.crop_to_grid(img, ae.COLS, rows)
-    return cv2.resize(img, (ae.COLS * PX_W, rows * PX_H), interpolation=cv2.INTER_AREA)
+def prepare(img, cols, rows):
+    # crop the centre to the grid's shape and shrink: once, outside the loop (the original file is never touched)
+    img = ae.crop_to_grid(img, cols, rows)
+    return cv2.resize(img, (cols * PX_W, rows * PX_H), interpolation=cv2.INTER_AREA)
+
+
+def grid_dims(work):
+    # the working image has 4x8 px per cell -> (columns, rows)
+    return work.shape[1] // PX_W, work.shape[0] // PX_H
 
 
 def fade(k, n, sec_in, sec_out):
@@ -22,16 +26,17 @@ def fade(k, n, sec_in, sec_out):
 
 
 # ---------------------------------------------------------------- effect 0: plain
-def frames_plain(work, n, mode, rng, rows):
+def frames_plain(work, n, mode, rng):
     # no effect: the photo simply becomes ASCII and stays like that for the whole video
-    grid = ae.image_to_grid(work, ae.COLS, rows, mode)                   # computed once
+    grid = ae.image_to_grid(work, *grid_dims(work), mode)                   # computed once
     for _ in range(n):
         yield grid                                                       # same objects -> rendered only once
 
 
 # ---------------------------------------------------------------- effect 1: build
-def frames_build(work, n, mode, rng, rows):
-    idx, colors = ae.image_to_grid(work, ae.COLS, rows, mode)            # the final image: once
+def frames_build(work, n, mode, rng):
+    cols, rows = grid_dims(work)
+    idx, colors = ae.image_to_grid(work, cols, rows, mode)               # the final image: once
     glitch = int(0.3 * ae.FPS)                                           # every cell glitches 0.3 s
     build = 0.45 * n                                                     # building takes 45% of the video
     # moment each cell gets its right character: 55% random + 45% "top to bottom"
@@ -48,7 +53,7 @@ def frames_build(work, n, mode, rng, rows):
 
 
 # ---------------------------------------------------------------- effect 2: wave
-def frames_wave(work, n, mode, rng, rows):
+def frames_wave(work, n, mode, rng):
     h, w = work.shape[:2]
     ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)                       # coordinates: once
     row_y = ys[:, 0]
@@ -60,11 +65,11 @@ def frames_wave(work, n, mode, rng, rows):
         shift = amp * np.sin(2 * np.pi * waves * row_y / h - phase)      # one shift per row
         map_x = xs + shift[:, None].astype(np.float32)                   # remap wants float32!
         moved = cv2.remap(work, map_x, ys, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
-        yield ae.image_to_grid(moved, ae.COLS, rows, mode)
+        yield ae.image_to_grid(moved, *grid_dims(work), mode)
 
 
 # ---------------------------------------------------------------- effect 3: zoom
-def frames_zoom(work, n, mode, rng, rows):
+def frames_zoom(work, n, mode, rng):
     h, w = work.shape[:2]
     cx, cy = w / 2, h / 2
     for k in range(n):
@@ -74,17 +79,19 @@ def frames_zoom(work, n, mode, rng, rows):
         # affine matrix: scale by z around the centre (cx, cy)
         m = np.float32([[z, 0, cx * (1 - z)], [0, z, cy * (1 - z)]])
         zoomed = cv2.warpAffine(work, m, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
-        idx, colors = ae.image_to_grid(zoomed, ae.COLS, rows, mode)
+        idx, colors = ae.image_to_grid(zoomed, *grid_dims(work), mode)
         yield idx, colors * fade(k, n, 0.5, 0.5)                         # fade in and out for the loop
 
 
 EFFECTS = {"plain": frames_plain, "build": frames_build, "wave": frames_wave, "zoom": frames_zoom}
 
 
-def photo_to_video(path, out, effect="plain", seconds=12, color="original", seed=None, code=False):
-    rows = ae.grid_rows(code)                                            # fewer rows when the code strip is on
-    work = prepare(path, rows)
+def photo_to_video(path, out, effect="plain", seconds=12, color="original", seed=None, code=False, fmt="vertical"):
+    img = ae.load_image(path)
+    size = ae.output_size(fmt, (img.shape[1], img.shape[0]))              # "original" follows the photo
+    cols, rows = ae.grid_size(size, code)                                # fewer rows when the code strip is on
+    work = prepare(img, cols, rows)
     n = int(round(seconds * ae.FPS))
     rng = np.random.default_rng(seed)                                    # seed = same video when repeated
-    grids = EFFECTS[effect](work, n, color, rng, rows)
-    return ae.write_video(out, grids, n, effect, __file__ if code else None)
+    grids = EFFECTS[effect](work, n, color, rng)
+    return ae.write_video(out, grids, n, effect, __file__ if code else None, size=size)

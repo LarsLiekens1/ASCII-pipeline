@@ -1,4 +1,4 @@
-# ascii_convert.py — CLI: photo / video / text -> ASCII video (1080x1920, 30 fps, no sound)
+# ascii_convert.py — CLI: photo / video / text -> ASCII video (1080x1920 or another format, 30 fps, no sound)
 # examples:
 #   python ascii_convert.py photo input\photo\cat.jpg --effect plain
 #   python ascii_convert.py video input\video\wave.mp4 --color matrix
@@ -8,6 +8,7 @@
 #   python ascii_convert.py check            (brightness of every video in output\)
 #   python ascii_convert.py preview          (output\index.html with all videos + captions)
 #   add --code to photo / video / text / batch to show the source code at the bottom
+#   add --format square (or portrait / landscape / original) for another shape than 9:16
 import argparse
 import time
 from pathlib import Path
@@ -26,9 +27,9 @@ PHOTO_EXT = {".jpg", ".jpeg", ".png", ".webp"}
 VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv", ".webm"}
 
 
-def out_path(name, suffix):
-    # output\<name>_<suffix>.mp4 — the original is never overwritten
-    return OUTPUT / f"{name}_{suffix}.mp4"
+def out_path(name, suffix, fmt="vertical"):
+    # output\<name>_<suffix>[_<format>].mp4 — the original is never overwritten
+    return OUTPUT / f"{name}_{suffix}{'' if fmt == 'vertical' else '_' + fmt}.mp4"
 
 
 def finish(out, kind, name, extra):
@@ -40,21 +41,21 @@ def finish(out, kind, name, extra):
 
 
 # ---------------------------------------------------------------- one job per input type
-def run_photo(path, effect, seconds, color, seed=None, out=None, code=False):
-    out = Path(out or out_path(Path(path).stem, effect))
-    ascii_photo.photo_to_video(path, out, effect, seconds, color, seed, code)
+def run_photo(path, effect, seconds, color, seed=None, out=None, code=False, fmt="vertical"):
+    out = Path(out or out_path(Path(path).stem, effect, fmt))
+    ascii_photo.photo_to_video(path, out, effect, seconds, color, seed, code, fmt)
     return finish(out, "photo", Path(path).stem, effect)
 
 
-def run_video(path, color, max_seconds=None, out=None, code=False):
-    out = Path(out or out_path(Path(path).stem, "ascii"))
-    ascii_video.video_to_video(path, out, color, max_seconds, code)
+def run_video(path, color, max_seconds=None, out=None, code=False, fmt="vertical"):
+    out = Path(out or out_path(Path(path).stem, "ascii", fmt))
+    ascii_video.video_to_video(path, out, color, max_seconds, code, fmt)
     return finish(out, "video", Path(path).stem, color)
 
 
-def run_text(text, style, seconds, seed=None, out=None, code=False):
-    out = Path(out or out_path("text_" + ascii_text.slug(text), style))
-    ascii_text.text_to_video(text, out, style, seconds, seed, code)
+def run_text(text, style, seconds, seed=None, out=None, code=False, fmt="vertical"):
+    out = Path(out or out_path("text_" + ascii_text.slug(text), style, fmt))
+    ascii_text.text_to_video(text, out, style, seconds, seed, code, fmt)
     return finish(out, "text", text.replace("|", " "), style)
 
 
@@ -72,23 +73,23 @@ def batch(args):
     jobs = []                                                   # (description, expected output, function)
     for p in sorted((INPUT / "photo").iterdir()):
         if p.suffix.lower() in PHOTO_EXT:
-            o = out_path(p.stem, args.effect)
+            o = out_path(p.stem, args.effect, args.format)
             jobs.append((f"photo {p.name}", o, lambda p=p, o=o: run_photo(
-                p, args.effect, args.seconds, args.color, out=o, code=args.code)))
+                p, args.effect, args.seconds, args.color, out=o, code=args.code, fmt=args.format)))
     for p in sorted((INPUT / "video").iterdir()):
         if p.suffix.lower() in VIDEO_EXT:
-            o = out_path(p.stem, "ascii")
+            o = out_path(p.stem, "ascii", args.format)
             jobs.append((f"video {p.name}", o, lambda p=p, o=o: run_video(
-                p, args.color, args.max_seconds, out=o, code=args.code)))
+                p, args.color, args.max_seconds, out=o, code=args.code, fmt=args.format)))
     text_file = INPUT / "text.txt"
     if text_file.exists():
         # utf-8-sig: also removes the invisible BOM that Notepad puts at the start of a file
         for line in text_file.read_text(encoding="utf-8-sig").splitlines():
             line = line.strip()
             if line and not line.startswith("#"):              # skip empty lines and comments
-                o = out_path("text_" + ascii_text.slug(line), args.style)
+                o = out_path("text_" + ascii_text.slug(line), args.style, args.format)
                 jobs.append((f"text '{line}'", o, lambda s=line, o=o: run_text(
-                    s, args.style, 8, out=o, code=args.code)))
+                    s, args.style, 8, out=o, code=args.code, fmt=args.format)))
 
     if not jobs:
         print("Nothing to do: put photos in input\\photo, videos in input\\video or lines in input\\text.txt")
@@ -162,6 +163,9 @@ def main():
 
     for sp in (f, v, t, b):                                     # every input type can show its code
         sp.add_argument("--code", action="store_true", help="show the source code scrolling at the bottom")
+        sp.add_argument("--format", choices=list(ae.FORMATS), default="vertical",
+                        help="vertical 9:16 (default), portrait 4:5, square 1:1, landscape 16:9, "
+                             "original = same shape as the source")
 
     pc = sub.add_parser("piece", help="render a hand-made piece (pieces\\NNN_name.py) or a folder of pieces")
     pc.add_argument("path", help="a piece .py file or a folder with pieces")
@@ -175,11 +179,11 @@ def main():
 
     args = p.parse_args()
     if args.cmd == "photo":
-        out = run_photo(args.path, args.effect, args.seconds, args.color, args.seed, args.out, args.code)
+        out = run_photo(args.path, args.effect, args.seconds, args.color, args.seed, args.out, args.code, args.format)
     elif args.cmd == "video":
-        out = run_video(args.path, args.color, args.max_seconds, args.out, args.code)
+        out = run_video(args.path, args.color, args.max_seconds, args.out, args.code, args.format)
     elif args.cmd == "text":
-        out = run_text(args.text, args.style, args.seconds, args.seed, args.out, args.code)
+        out = run_text(args.text, args.style, args.seconds, args.seed, args.out, args.code, args.format)
     elif args.cmd == "piece":
         path = Path(args.path)
         files = sorted(path.glob("[0-9][0-9][0-9]_*.py")) if path.is_dir() else [path]
