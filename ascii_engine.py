@@ -289,11 +289,16 @@ def write_video(out, grids, n, label="", code_file=None, glow=0.8):
     panel = CodePanel(code_file) if code_file else None
     area_h = H - CODE_H if panel else H
     t0 = time.perf_counter()
+    prev = None                                            # (idx, colors, frame) of the last render
     with VideoWriter(out) as vw:
         for k, (idx, colors) in enumerate(grids):
-            frame = render_grid(idx, colors, glow, area_h)
+            if prev and idx is prev[0] and colors is prev[1]:
+                frame = prev[2]                            # same grid as last frame: reuse, don't render again
+            else:
+                frame = render_grid(idx, colors, glow, area_h)
+                prev = (idx, colors, frame)
             if panel:
-                panel.apply(frame, k / n)
+                frame = panel.apply(frame.copy(), k / n)   # the code scrolls, so draw on a copy
             vw.write(frame)
             progress(k, n, t0, label)
     return out

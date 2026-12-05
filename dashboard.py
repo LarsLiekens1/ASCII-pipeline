@@ -70,7 +70,7 @@ def make_job(spec):
     tag = "_code" if code else ""
     if kind == "photo":
         path = safe_file(INPUT / "photo", spec.get("file"))
-        effect = pick(spec.get("effect"), ascii_photo.EFFECTS, "build")
+        effect = pick(spec.get("effect"), ascii_photo.EFFECTS, "plain")
         color = pick(spec.get("color"), ae.COLOR_MODES, "original")
         seconds = number(spec.get("seconds"), 2, 60, 12)
         out = OUTPUT / f"{path.stem}_{effect}_{color}{tag}.mp4"

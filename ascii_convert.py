@@ -1,6 +1,6 @@
 # ascii_convert.py — CLI: photo / video / text -> ASCII video (1080x1920, 30 fps, no sound)
 # examples:
-#   python ascii_convert.py photo input\photo\cat.jpg --effect build --seconds 12
+#   python ascii_convert.py photo input\photo\cat.jpg --effect plain
 #   python ascii_convert.py video input\video\wave.mp4 --color matrix
 #   python ascii_convert.py text "MERRY|XMAS" --style fire
 #   python ascii_convert.py batch
@@ -133,7 +133,7 @@ def main():
 
     f = sub.add_parser("photo", help="photo -> animated ASCII video")
     f.add_argument("path", help="path to the photo (jpg, png, webp)")
-    f.add_argument("--effect", choices=list(ascii_photo.EFFECTS), default="build")
+    f.add_argument("--effect", choices=list(ascii_photo.EFFECTS), default="plain")
     f.add_argument("--seconds", type=float, default=12, help="length in seconds (default 12)")
     f.add_argument("--color", choices=ae.COLOR_MODES, default="original")
     f.add_argument("--seed", type=int, help="fixed randomness, for exactly the same video")
@@ -153,7 +153,7 @@ def main():
     t.add_argument("--out", help="output file (default output\\text_<text>_<style>.mp4)")
 
     b = sub.add_parser("batch", help="convert everything in input\\photo, input\\video and input\\text.txt")
-    b.add_argument("--effect", choices=list(ascii_photo.EFFECTS), default="build", help="effect for photos")
+    b.add_argument("--effect", choices=list(ascii_photo.EFFECTS), default="plain", help="effect for photos")
     b.add_argument("--seconds", type=float, default=12, help="length of photo videos")
     b.add_argument("--color", choices=ae.COLOR_MODES, default="original", help="colour for photos and videos")
     b.add_argument("--style", choices=ascii_text.STYLES, default="rainbow", help="style for texts")

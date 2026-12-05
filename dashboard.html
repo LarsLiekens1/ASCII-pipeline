@@ -3,225 +3,221 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ASCII studio</title>
+<title>ASCII Studio</title>
 <style>
+  /* a calm, classic look: neutral greys, one off-white, thin lines, a serif for titles */
   :root {
-    --bg: #06080c; --panel: #0e1218; --panel2: #131922; --line: #1c2630; --line2: #2c3a48;
-    --text: #c8d2dc; --muted: #6e7d8c; --mint: #78ffc8; --red: #ff5f57; --yellow: #febc2e;
+    --bg: #111214; --panel: #16171a; --line: #26272b; --line2: #3a3b40;
+    --text: #e8e5de; --muted: #8b8881; --faint: #5e5c58; --error: #c4786a;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: "Segoe UI", system-ui, sans-serif;
     --mono: Consolas, "DejaVu Sans Mono", monospace;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 var(--sans); }
   button, input { font: inherit; color: inherit; }
-  h1, h2, h3, .mono { font-family: var(--mono); }
 
   /* --- header --- */
-  header { display: flex; align-items: center; gap: 16px; padding: 18px 28px; border-bottom: 1px solid var(--line); }
-  header h1 { margin: 0; font-size: 22px; color: var(--mint); letter-spacing: .5px; }
+  header { display: flex; align-items: baseline; gap: 18px; padding: 28px 40px 22px; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font: 400 28px var(--serif); letter-spacing: .3px; }
   header .sub { color: var(--muted); font-size: 13px; }
   header .spacer { flex: 1; }
 
   /* --- layout --- */
-  main { display: grid; grid-template-columns: 440px 1fr; gap: 24px; padding: 24px 28px; align-items: start; }
+  main { display: grid; grid-template-columns: 420px 1fr; gap: 40px; padding: 32px 40px; align-items: start; }
   @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
-  .card + .card { margin-top: 24px; }
-  h2 { margin: 0 0 14px; font-size: 16px; color: #fff; }
-  h3 { margin: 18px 0 8px; font-size: 13px; color: var(--muted); font-weight: normal; text-transform: uppercase; letter-spacing: 1px; }
+  section + section { margin-top: 40px; }
+  h2 { margin: 0 0 18px; font: 400 21px var(--serif); }
+  .label { margin: 24px 0 10px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .14em; }
 
   /* --- buttons --- */
-  .btn { background: var(--panel2); border: 1px solid var(--line2); border-radius: 10px; padding: 7px 14px; cursor: pointer;
-         color: var(--text); text-decoration: none; display: inline-block; }
-  .btn:hover { border-color: var(--mint); }
-  .btn.small { padding: 4px 10px; font-size: 13px; border-radius: 8px; }
-  .btn.danger:hover { border-color: var(--red); color: var(--red); }
-  .go { width: 100%; margin-top: 20px; padding: 13px; border: 0; border-radius: 12px; background: var(--mint); color: #04130c;
-        font: 600 16px var(--mono); cursor: pointer; }
-  .go:disabled { background: var(--line2); color: var(--muted); cursor: not-allowed; }
+  .link { background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font-size: 13px;
+          text-decoration: none; border-bottom: 1px solid transparent; }
+  .link:hover { color: var(--text); border-bottom-color: var(--text); }
+  .link.danger:hover { color: var(--error); border-bottom-color: var(--error); }
+  .go { width: 100%; margin-top: 28px; padding: 13px; border: 1px solid var(--text); background: var(--text); color: var(--bg);
+        font-size: 13px; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; transition: .15s; }
+  .go:hover { background: transparent; color: var(--text); }
+  .go:disabled { background: transparent; border-color: var(--line2); color: var(--faint); cursor: default; }
 
   /* --- tabs --- */
-  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; background: var(--bg); padding: 5px; border-radius: 12px; }
-  .tabs button { border: 0; background: none; padding: 8px 0; border-radius: 8px; cursor: pointer; color: var(--muted); font-family: var(--mono); }
-  .tabs button.on { background: var(--panel2); color: var(--mint); }
+  .tabs { display: flex; gap: 26px; border-bottom: 1px solid var(--line); }
+  .tabs button { border: 0; background: none; padding: 0 0 10px; cursor: pointer; color: var(--muted);
+                 border-bottom: 1px solid transparent; margin-bottom: -1px; }
+  .tabs button:hover { color: var(--text); }
+  .tabs button.on { color: var(--text); border-bottom-color: var(--text); }
   .tabs button[hidden] { display: none; }
   .panel { display: none; }
   .panel.on { display: block; }
 
   /* --- drop zone --- */
-  .drop { display: block; margin-top: 16px; border: 2px dashed var(--line2); border-radius: 14px; padding: 22px; text-align: center;
-          color: var(--muted); cursor: pointer; transition: .15s; }
-  .drop:hover, .drop.over { border-color: var(--mint); color: var(--mint); background: rgba(120, 255, 200, .04); }
-  .drop b { color: var(--text); }
+  .drop { display: block; margin-top: 22px; border: 1px dashed var(--line2); padding: 26px; text-align: center;
+          color: var(--muted); cursor: pointer; transition: .15s; font-size: 14px; }
+  .drop:hover, .drop.over { border-color: var(--text); color: var(--text); }
+  .drop span.main { color: var(--text); }
+  .drop .up { display: block; margin-top: 4px; font-size: 12px; }
   .drop input { display: none; }
 
   /* --- input files --- */
-  .files { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 260px; overflow: auto; }
-  .file { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; border: 2px solid transparent;
-          cursor: pointer; background: var(--bg); }
-  .file img, .file video { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .file.on { border-color: var(--mint); }
-  .file .tick { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--mint);
-                color: #04130c; font-size: 13px; display: none; align-items: center; justify-content: center; font-weight: bold; }
-  .file.on .tick { display: flex; }
-  .file .label { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 5px; font-size: 11px; background: rgba(0,0,0,.7);
-                 white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow: auto; }
-  .row { padding: 8px 12px; border-radius: 10px; background: var(--bg); border: 2px solid transparent; cursor: pointer;
-         font-family: var(--mono); font-size: 13px; }
-  .row.on { border-color: var(--mint); color: var(--mint); }
-  .empty { color: var(--muted); font-size: 13px; padding: 6px 0; }
+  .files { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 270px; overflow: auto; }
+  .file { position: relative; aspect-ratio: 1; overflow: hidden; outline: 1px solid var(--line); cursor: pointer; background: #000; }
+  .file img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .75; transition: .15s; }
+  .file:hover img, .file.on img { opacity: 1; }
+  .file.on { outline: 2px solid var(--text); outline-offset: -2px; }
+  .file .label2 { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 6px; font-size: 11px;
+                  background: rgba(17, 18, 20, .8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .list { border-top: 1px solid var(--line); max-height: 270px; overflow: auto; }
+  .row { padding: 9px 2px; border-bottom: 1px solid var(--line); cursor: pointer; color: var(--muted); font-size: 14px; }
+  .row:hover { color: var(--text); }
+  .row.on { color: var(--text); }
+  .row.on::before { content: "— "; }
+  .empty { color: var(--faint); font-size: 13px; padding: 4px 0; }
 
   /* --- option cards --- */
-  .opts { display: grid; gap: 8px; }
-  .opts.three { grid-template-columns: repeat(3, 1fr); }
-  .opt { border: 2px solid var(--line); border-radius: 12px; padding: 10px; cursor: pointer; background: var(--bg); }
+  .opts { display: grid; gap: 8px; grid-template-columns: repeat(3, 1fr); }
+  .opts.two { grid-template-columns: repeat(2, 1fr); }
+  .opt { border: 1px solid var(--line); padding: 11px 12px; cursor: pointer; transition: .15s; }
   .opt:hover { border-color: var(--line2); }
-  .opt.on { border-color: var(--mint); }
-  .opt .name { font-family: var(--mono); color: #fff; }
-  .opt .desc { font-size: 12px; color: var(--muted); line-height: 1.35; margin-top: 3px; }
-  .swatch { height: 6px; border-radius: 3px; margin-top: 8px; }
+  .opt.on { border-color: var(--text); }
+  .opt .name { font-size: 14px; }
+  .opt .desc { font-size: 12px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
 
   /* --- sliders and switches --- */
-  .slider { display: flex; align-items: center; gap: 12px; }
-  .slider input { flex: 1; accent-color: var(--mint); }
-  .slider output { font-family: var(--mono); min-width: 80px; text-align: right; color: #fff; }
-  .switch { display: flex; align-items: center; gap: 10px; margin-top: 16px; cursor: pointer; user-select: none; }
-  .switch input { width: 18px; height: 18px; accent-color: var(--mint); }
-  .textin { width: 100%; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg);
-            font: 18px var(--mono); color: #fff; }
-  .textin:focus { outline: none; border-color: var(--mint); }
-  .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .slider { display: flex; align-items: center; gap: 14px; }
+  .slider input { flex: 1; accent-color: var(--text); }
+  .slider output { min-width: 96px; text-align: right; font-size: 14px; }
+  .switch { display: flex; align-items: center; gap: 10px; margin-top: 18px; cursor: pointer; user-select: none; font-size: 14px; color: var(--muted); }
+  .switch input { width: 15px; height: 15px; accent-color: var(--text); }
+  .textin { width: 100%; padding: 12px 0; border: 0; border-bottom: 1px solid var(--line2); background: none;
+            font: 22px var(--serif); color: var(--text); }
+  .textin:focus { outline: none; border-bottom-color: var(--text); }
+  .textin::placeholder { color: var(--faint); }
+  .hint { color: var(--faint); font-size: 12px; margin-top: 8px; }
 
   /* --- queue --- */
-  .job { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 9px 0;
-         border-top: 1px solid var(--line); font-size: 14px; }
-  .job:first-of-type { border-top: 0; }
+  .jobs { border-top: 1px solid var(--line); }
+  .job { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
   .job .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .job .s { color: var(--muted); font-size: 12px; font-family: var(--mono); }
-  .job.failed .s, .job.failed .i { color: var(--red); }
-  .job.rejected .s, .job.rejected .i { color: var(--yellow); }
-  .job.done .i { color: var(--mint); }
-  .bar { grid-column: 2 / 4; height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; }
-  .bar div { height: 100%; background: var(--mint); transition: width .4s; }
-  .spin { width: 14px; height: 14px; border: 2px solid var(--line2); border-top-color: var(--mint); border-radius: 50%;
-          animation: spin 1s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  .job .s { color: var(--muted); font-size: 13px; }
+  .job.queued .t { color: var(--muted); }
+  .job.failed .s { color: var(--error); }
+  .bar { grid-column: 1 / 3; height: 2px; background: var(--line); }
+  .bar div { height: 100%; background: var(--text); transition: width .4s; }
 
   /* --- results --- */
-  .results-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .results-head { display: flex; align-items: baseline; gap: 18px; margin-bottom: 18px; }
   .results-head h2 { margin: 0; flex: 1; }
-  .filter button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 4px 8px; border-radius: 8px; font-family: var(--mono); font-size: 13px; }
-  .filter button.on { background: var(--panel2); color: var(--mint); }
-  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
-  .vid { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-  .vid.rejected { border-color: rgba(254, 188, 46, .6); }
-  .vid.new { animation: glow 2.5s ease-out; }
-  @keyframes glow { from { box-shadow: 0 0 0 3px var(--mint); } to { box-shadow: 0 0 0 0 transparent; } }
-  .vid video { width: 100%; aspect-ratio: 9 / 16; display: block; background: #000; cursor: pointer; }
-  .vid .info { padding: 10px 12px; }
-  .vid .name { font-family: var(--mono); font-size: 13px; color: #fff; word-break: break-all; }
+  .count { color: var(--muted); font: 15px var(--sans); }
+  .filter { display: flex; gap: 18px; }
+  .filter button { border: 0; background: none; padding: 0 0 2px; color: var(--muted); cursor: pointer; font-size: 13px;
+                   border-bottom: 1px solid transparent; }
+  .filter button.on { color: var(--text); border-bottom-color: var(--text); }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 28px 20px; }
+  .vid video { width: 100%; aspect-ratio: 9 / 16; display: block; background: #000; cursor: pointer; outline: 1px solid var(--line); }
+  .vid.new video { outline-color: var(--text); }
+  .vid .name { margin-top: 10px; font-size: 13px; word-break: break-all; }
   .vid .meta { font-size: 12px; color: var(--muted); }
-  .vid .warn { font-size: 12px; color: var(--yellow); }
-  .vid .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .vid pre { white-space: pre-wrap; font: 11px/1.45 var(--mono); background: var(--panel); padding: 8px; border-radius: 8px;
-             max-height: 220px; overflow: auto; margin: 8px 0 0; }
+  .vid .warn { font-size: 12px; color: var(--error); font-style: italic; }
+  .vid .actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 6px; }
+  .vid details summary { cursor: pointer; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .vid pre { white-space: pre-wrap; font: 11px/1.5 var(--mono); color: var(--muted); border-left: 1px solid var(--line2);
+             padding: 2px 0 2px 10px; max-height: 220px; overflow: auto; margin: 8px 0 0; }
 
   /* --- toast + offline banner --- */
-  #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px); opacity: 0;
-           background: var(--panel2); border: 1px solid var(--mint); padding: 10px 18px; border-radius: 12px; transition: .25s;
+  #toast { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%) translateY(16px); opacity: 0;
+           background: var(--text); color: var(--bg); padding: 9px 18px; font-size: 13px; transition: .25s;
            pointer-events: none; z-index: 10; }
   #toast.show { opacity: 1; transform: translateX(-50%); }
-  #toast.err { border-color: var(--red); }
-  #offline { display: none; background: var(--red); color: #fff; text-align: center; padding: 8px; font-size: 14px; }
+  #toast.err { background: var(--error); color: #fff; }
+  #offline { display: none; background: var(--panel); border-bottom: 1px solid var(--error); color: var(--error);
+             text-align: center; padding: 8px; font-size: 13px; }
 </style>
 </head>
 <body>
-<div id="offline">The dashboard is not running anymore — start it again with <b>python dashboard.py</b></div>
+<div id="offline">The dashboard is not running anymore. Start it again with <b>python dashboard.py</b>.</div>
 <header>
-  <div>
-    <h1>&gt; ASCII studio_</h1>
-    <div class="sub">photo · video · text → 1080×1920 ASCII video · 100% offline</div>
-  </div>
+  <h1>ASCII Studio</h1>
+  <div class="sub">photo, video or text to a 1080 × 1920 ASCII video</div>
   <div class="spacer"></div>
-  <button class="btn small" onclick="openFolder('input')">open input folder</button>
-  <button class="btn small" onclick="openFolder('output')">open output folder</button>
+  <button class="link" onclick="openFolder('input')">input folder</button>
+  <button class="link" onclick="openFolder('output')">output folder</button>
 </header>
 
 <main>
   <!-- ============================== left: make something ============================== -->
-  <section class="card">
+  <section>
     <h2>New video</h2>
     <div class="tabs">
-      <button data-tab="photo" class="on">photo</button>
-      <button data-tab="video">video</button>
-      <button data-tab="text">text</button>
-      <button data-tab="piece" hidden>piece</button>
+      <button data-tab="photo" class="on">Photo</button>
+      <button data-tab="video">Video</button>
+      <button data-tab="text">Text</button>
+      <button data-tab="piece" hidden>Piece</button>
     </div>
 
     <!-- photo -->
     <div class="panel on" id="panel-photo">
-      <label class="drop" data-accept="image/*">
+      <label class="drop">
         <input type="file" accept="image/*" multiple>
-        <b>Drop photos here</b> or click to choose<br><span class="up"></span>
+        <span class="main">Drop photos here</span> or click to choose
+        <span class="up"></span>
       </label>
-      <h3>Your photos <span class="mono" id="photo-count"></span></h3>
+      <div class="label">Your photos <span id="photo-count"></span></div>
       <div class="files" id="photo-files"></div>
-      <h3>Effect</h3>
-      <div class="opts three" id="effect">
-        <div class="opt on" data-v="build"><div class="name">build</div><div class="desc">characters appear one by one with a glitch</div></div>
-        <div class="opt" data-v="wave"><div class="name">wave</div><div class="desc">the rows sway on a moving sine</div></div>
-        <div class="opt" data-v="zoom"><div class="name">zoom</div><div class="desc">slow push in to the centre</div></div>
+      <div class="label">Effect</div>
+      <div class="opts two" id="effect">
+        <div class="opt on" data-v="plain"><div class="name">None</div><div class="desc">the photo simply turns into ASCII</div></div>
+        <div class="opt" data-v="build"><div class="name">Build</div><div class="desc">characters appear one by one</div></div>
+        <div class="opt" data-v="wave"><div class="name">Wave</div><div class="desc">the rows sway gently</div></div>
+        <div class="opt" data-v="zoom"><div class="name">Zoom</div><div class="desc">a slow push in to the centre</div></div>
       </div>
-      <h3>Colour</h3>
-      <div class="opts three" id="color-photo"></div>
-      <h3>Length</h3>
+      <div class="label">Colour</div>
+      <div class="opts" id="color-photo"></div>
+      <div class="label">Length</div>
       <div class="slider"><input type="range" id="p-seconds" min="4" max="30" value="12"><output></output></div>
-      <label class="switch"><input type="checkbox" id="p-code"> show the code strip at the bottom</label>
+      <label class="switch"><input type="checkbox" id="p-code"> Show the code strip at the bottom</label>
       <button class="go" id="go-photo" disabled>Render</button>
     </div>
 
     <!-- video -->
     <div class="panel" id="panel-video">
-      <label class="drop" data-accept="video/*">
+      <label class="drop">
         <input type="file" accept="video/*" multiple>
-        <b>Drop videos here</b> or click to choose<br><span class="up"></span>
+        <span class="main">Drop videos here</span> or click to choose
+        <span class="up"></span>
       </label>
-      <h3>Your videos <span class="mono" id="video-count"></span></h3>
+      <div class="label">Your videos <span id="video-count"></span></div>
       <div class="files" id="video-files"></div>
-      <h3>Colour</h3>
-      <div class="opts three" id="color-video"></div>
-      <h3>Max length</h3>
+      <div class="label">Colour</div>
+      <div class="opts" id="color-video"></div>
+      <div class="label">Max length</div>
       <div class="slider"><input type="range" id="v-seconds" min="0" max="60" value="0"><output></output></div>
-      <div class="hint">0 = the whole video. A short test first is faster.</div>
-      <label class="switch"><input type="checkbox" id="v-code"> show the code strip at the bottom</label>
+      <div class="hint">Every frame becomes ASCII, nothing else is added. 0 = the whole video.</div>
+      <label class="switch"><input type="checkbox" id="v-code"> Show the code strip at the bottom</label>
       <button class="go" id="go-video" disabled>Render</button>
     </div>
 
     <!-- text -->
     <div class="panel" id="panel-text">
-      <h3>Text</h3>
+      <div class="label">Text</div>
       <input class="textin" id="t-text" placeholder="MERRY|XMAS" maxlength="80">
-      <div class="hint">Use <b class="mono">|</b> for a new line. Short words look the biggest.</div>
-      <h3>Style</h3>
-      <div class="opts three" id="style">
-        <div class="opt on" data-v="rainbow"><div class="name">rainbow</div><div class="desc">colours move through the letters</div>
-          <div class="swatch" style="background:linear-gradient(90deg,#ff3b5c,#ffb03b,#d8ff3b,#3bff8a,#3bd8ff,#6a3bff,#ff3bd8)"></div></div>
-        <div class="opt" data-v="fire"><div class="name">fire</div><div class="desc">red to yellow, flickering</div>
-          <div class="swatch" style="background:linear-gradient(90deg,#960a00,#ff4600,#ffb414,#fff596)"></div></div>
-        <div class="opt" data-v="matrix"><div class="name">matrix</div><div class="desc">green, with falling code</div>
-          <div class="swatch" style="background:linear-gradient(90deg,#14c850,#aaffbe)"></div></div>
+      <div class="hint">Use | for a new line. Short words look the biggest.</div>
+      <div class="label">Style</div>
+      <div class="opts" id="style">
+        <div class="opt on" data-v="rainbow"><div class="name">Rainbow</div><div class="desc">colours move through the letters</div></div>
+        <div class="opt" data-v="fire"><div class="name">Fire</div><div class="desc">red to yellow, flickering</div></div>
+        <div class="opt" data-v="matrix"><div class="name">Matrix</div><div class="desc">green, with falling code</div></div>
       </div>
-      <h3>Length</h3>
+      <div class="label">Length</div>
       <div class="slider"><input type="range" id="t-seconds" min="4" max="20" value="8"><output></output></div>
-      <label class="switch"><input type="checkbox" id="t-code"> show the code strip at the bottom</label>
+      <label class="switch"><input type="checkbox" id="t-code"> Show the code strip at the bottom</label>
       <button class="go" id="go-text" disabled>Render</button>
     </div>
 
     <!-- piece -->
     <div class="panel" id="panel-piece">
-      <h3>Your hand-made pieces</h3>
+      <div class="label">Your hand-made pieces</div>
       <div class="list" id="piece-files"></div>
-      <h3>Length</h3>
+      <div class="label">Length</div>
       <div class="slider"><input type="range" id="pc-seconds" min="0" max="30" value="0"><output></output></div>
       <div class="hint">0 = the length set in the piece itself.</div>
       <button class="go" id="go-piece" disabled>Render</button>
@@ -230,17 +226,17 @@
 
   <!-- ============================== right: queue + results ============================== -->
   <div>
-    <section class="card">
+    <section>
       <h2>Rendering</h2>
       <div id="jobs"></div>
     </section>
 
-    <section class="card">
+    <section>
       <div class="results-head">
-        <h2>Results <span class="mono" id="result-count"></span></h2>
+        <h2>Results <span class="count" id="result-count"></span></h2>
         <div class="filter" id="filter">
-          <button data-f="all" class="on">all</button><button data-f="videos">videos</button>
-          <button data-f="pieces">pieces</button><button data-f="rejected">too dark</button>
+          <button data-f="all" class="on">All</button><button data-f="videos">Videos</button>
+          <button data-f="pieces">Pieces</button><button data-f="rejected">Too dark</button>
         </div>
       </div>
       <div class="gallery" id="gallery"></div>
@@ -262,7 +258,7 @@ const secs = s => s < 60 ? `${Math.round(s)}s` : `${Math.floor(s / 60)}m ${Math.
 let S = null;                                   // the latest state from the server
 let tab = "photo";
 const sel = {photo: new Set(), video: new Set(), piece: null};
-const opt = {effect: "build", "color-photo": "original", "color-video": "original", style: "rainbow"};
+const opt = {effect: "plain", "color-photo": "original", "color-video": "original", style: "rainbow"};
 let filter = "all";
 const keys = {};                                // only redraw a list when it really changed
 const seenOutputs = new Set();
@@ -299,14 +295,14 @@ $$(".tabs button").forEach(b => b.onclick = () => {
 });
 
 const COLOR_INFO = {
-  original: ["the photo's own colours, brighter", "linear-gradient(90deg,#ff5050,#ffd250,#50c8ff)"],
-  matrix: ["green, like the Matrix", "linear-gradient(90deg,#006e28,#beffbe)"],
-  white: ["clean grey to white", "linear-gradient(90deg,#787878,#ffffff)"],
+  original: ["Original", "the photo's own colours, brighter"],
+  matrix: ["Matrix", "shades of green"],
+  white: ["White", "grey to white"],
 };
 for (const id of ["color-photo", "color-video"]) {
-  $("#" + id).innerHTML = Object.entries(COLOR_INFO).map(([v, [d, g]]) =>
-    `<div class="opt${v === "original" ? " on" : ""}" data-v="${v}"><div class="name">${v}</div>
-     <div class="desc">${d}</div><div class="swatch" style="background:${g}"></div></div>`).join("");
+  $("#" + id).innerHTML = Object.entries(COLOR_INFO).map(([v, [name, d]]) =>
+    `<div class="opt${v === "original" ? " on" : ""}" data-v="${v}"><div class="name">${name}</div>
+     <div class="desc">${d}</div></div>`).join("");
 }
 for (const id of ["effect", "color-photo", "color-video", "style"]) {
   $("#" + id).addEventListener("click", e => {
@@ -317,8 +313,8 @@ for (const id of ["effect", "color-photo", "color-video", "style"]) {
   });
 }
 
-const SLIDERS = {"p-seconds": v => `${v} s`, "v-seconds": v => +v ? `first ${v} s` : "whole video",
-                 "t-seconds": v => `${v} s`, "pc-seconds": v => +v ? `${v} s` : "piece default"};
+const SLIDERS = {"p-seconds": v => `${v} seconds`, "v-seconds": v => +v ? `first ${v} s` : "whole video",
+                 "t-seconds": v => `${v} seconds`, "pc-seconds": v => +v ? `${v} seconds` : "piece default"};
 for (const [id, fmt] of Object.entries(SLIDERS)) {
   const input = $("#" + id), out = input.nextElementSibling;
   const show = () => out.textContent = fmt(input.value);
@@ -341,7 +337,7 @@ function upload(file, label) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open("POST", "/api/upload?name=" + encodeURIComponent(file.name));
-    x.upload.onprogress = e => label.textContent = `uploading ${file.name}: ${Math.round(100 * e.loaded / e.total)}%`;
+    x.upload.onprogress = e => label.textContent = `uploading ${file.name}, ${Math.round(100 * e.loaded / e.total)}%`;
     x.onload = () => x.status === 200 ? resolve(JSON.parse(x.responseText)) : reject(new Error(JSON.parse(x.responseText).error));
     x.onerror = () => reject(new Error("upload failed"));
     x.send(file);
@@ -355,7 +351,7 @@ $$(".drop").forEach(zone => {
       try {
         const r = await upload(f, label);
         sel[r.folder].add(r.name);                       // select what you just added
-        toast(`added ${r.name}`);
+        toast(`Added ${r.name}`);
       } catch (e) { toast(e.message, true); }
     }
     label.textContent = "";
@@ -374,18 +370,17 @@ function drawInputs() {
     for (const n of [...sel[kind]]) if (!names.includes(n)) sel[kind].delete(n);   // file was removed
     $(`#${kind}-count`).textContent = names.length ? `(${names.length})` : "";
     if (changed(kind, [names, [...sel[kind]]])) {
+      const thumb = n => kind === "photo" ? url("input/photo", n) : url("thumb/input/video", n);
       $(`#${kind}-files`).innerHTML = names.length ? names.map(n => `
         <div class="file${sel[kind].has(n) ? " on" : ""}" data-n="${esc(n)}" title="${esc(n)}">
-          ${kind === "photo" ? `<img src="${url("input/photo", n)}" loading="lazy">`
-                             : `<img src="${url("thumb/input/video", n)}" loading="lazy">`}
-          <div class="tick">✓</div><div class="label">${esc(n)}</div></div>`).join("")
-        : `<div class="empty" style="grid-column:1/-1">Nothing yet. Drop a ${kind} above.</div>`;
+          <img src="${thumb(n)}" loading="lazy"><div class="label2">${esc(n)}</div></div>`).join("")
+        : `<div class="empty" style="grid-column:1/-1">Nothing here yet.</div>`;
     }
   }
   $("[data-tab=piece]").hidden = !S.pieces.length;
   if (changed("piece", [S.pieces, sel.piece])) {
     $("#piece-files").innerHTML = S.pieces.map(n =>
-      `<div class="row${sel.piece === n ? " on" : ""}" data-n="${esc(n)}">${esc(n.replace(/\.py$/, ""))}</div>`).join("");
+      `<div class="row${sel.piece === n ? " on" : ""}" data-n="${esc(n)}">${esc(n.replace(/\.py$/, "").replace(/_/g, " "))}</div>`).join("");
   }
   updateButtons();
 }
@@ -410,14 +405,14 @@ $("#t-text").onkeydown = e => { if (e.key === "Enter" && !$("#go-text").disabled
 function updateButtons() {
   const np = sel.photo.size, nv = sel.video.size;
   $("#go-photo").disabled = !np;
-  $("#go-photo").textContent = np > 1 ? `Render ${np} videos` : np ? "Render" : "Pick a photo first";
+  $("#go-photo").textContent = np > 1 ? `Render ${np} videos` : np ? "Render" : "Select a photo";
   $("#go-video").disabled = !nv;
-  $("#go-video").textContent = nv > 1 ? `Render ${nv} videos` : nv ? "Render" : "Pick a video first";
+  $("#go-video").textContent = nv > 1 ? `Render ${nv} videos` : nv ? "Render" : "Select a video";
   const txt = $("#t-text").value.replace(/\|/g, "").trim();
   $("#go-text").disabled = !txt;
-  $("#go-text").textContent = txt ? "Render" : "Type a text first";
+  $("#go-text").textContent = txt ? "Render" : "Type a text";
   $("#go-piece").disabled = !sel.piece;
-  $("#go-piece").textContent = sel.piece ? "Render" : "Pick a piece first";
+  $("#go-piece").textContent = sel.piece ? "Render" : "Select a piece";
 }
 
 // ---------------------------------------------------------------- start rendering
@@ -433,7 +428,7 @@ async function render(kind) {
     specs.push({kind, file: sel.piece, seconds: +$("#pc-seconds").value});
   try {
     for (const s of specs) await api("/api/render", s);
-    toast(specs.length > 1 ? `${specs.length} videos added to the queue` : "added to the queue");
+    toast(specs.length > 1 ? `${specs.length} videos added to the queue` : "Added to the queue");
   } catch (e) { toast(e.message, true); }
   refresh();
 }
@@ -445,56 +440,53 @@ function drawJobs() {
   const active = jobs.filter(j => j.status === "running" || j.status === "queued");
   const finished = jobs.filter(j => !active.includes(j)).slice(0, 6);
   if (!jobs.length) {
-    $("#jobs").innerHTML = `<div class="empty">Nothing rendering. Pick something on the left and press Render.</div>`;
+    $("#jobs").innerHTML = `<div class="empty">Nothing is rendering. Choose something on the left and press Render.</div>`;
     return;
   }
   const row = j => {
-    let icon = "", status = "", bar = "";
+    let status = "", bar = "";
     if (j.status === "running") {
-      icon = `<div class="spin"></div>`;
       const known = j.n && j.n < 1e8;
       const pct = known ? j.done / j.n : 0;
       const eta = known && j.done ? j.elapsed / j.done * (j.n - j.done) : 0;
       status = known ? `${Math.round(pct * 100)}% · ${secs(eta)} left` : `${j.done} frames`;
       bar = `<div class="bar"><div style="width:${pct * 100}%"></div></div>`;
-    } else if (j.status === "queued") { icon = "…"; status = "waiting"; }
-    else if (j.status === "done") { icon = "✓"; status = `done in ${secs(j.elapsed)}`; }
-    else if (j.status === "rejected") { icon = "!"; status = "too dark, see results"; }
-    else { icon = "✗"; status = esc(j.error || "failed"); }
-    return `<div class="job ${j.status}"><div class="i">${icon}</div><div class="t">${esc(j.title)}</div>
-            <div class="s">${status}</div>${bar}</div>`;
+    } else if (j.status === "queued") status = "waiting";
+    else if (j.status === "done") status = `done in ${secs(j.elapsed)}`;
+    else if (j.status === "rejected") status = "too dark";
+    else status = esc(j.error || "failed");
+    return `<div class="job ${j.status}"><div class="t">${esc(j.title)}</div><div class="s">${status}</div>${bar}</div>`;
   };
-  $("#jobs").innerHTML = active.concat(finished).map(row).join("");
+  $("#jobs").innerHTML = `<div class="jobs">${active.concat(finished).map(row).join("")}</div>`;
 }
 
 // ---------------------------------------------------------------- results
 function drawResults() {
   const outs = S.outputs.filter(o => filter === "all" || (filter === "rejected" ? o.rejected :
     filter === "pieces" ? o.piece && !o.rejected : !o.piece && !o.rejected));
-  $("#result-count").textContent = S.outputs.length ? `(${S.outputs.length})` : "";
+  $("#result-count").textContent = S.outputs.length ? S.outputs.length : "";
   if (!changed("gallery", [filter, outs.map(o => [o.path, o.time, o.captions.length])])) return;
   const open = new Set($$("#gallery details[open]").map(d => d.dataset.p));     // keep open captions open
   $("#gallery").innerHTML = outs.length ? outs.map(o => {
     const isNew = !firstLoad && !seenOutputs.has(o.path + o.time);
-    return `<div class="vid${o.rejected ? " rejected" : ""}${isNew ? " new" : ""}">
+    return `<div class="vid${isNew ? " new" : ""}">
       <video src="${url("output", o.path)}?v=${o.time}" poster="${url("thumb/output", o.path)}?v=${o.time}"
              muted loop playsinline preload="none"></video>
-      <div class="info">
-        <div class="name">${esc(o.name)}</div>
-        <div class="meta">${new Date(o.time * 1000).toLocaleString()} · ${mb(o.size)}</div>
-        ${o.rejected ? `<div class="warn">too dark: not recommended to upload</div>` : ""}
-        <div class="actions">
-          <a class="btn small" href="${url("output", o.path)}" download="${esc(o.name)}">download</a>
-          ${o.captions ? `<button class="btn small" data-copy="${esc(o.path)}">copy captions</button>` : ""}
-          <button class="btn small danger" data-del="${esc(o.path)}">delete</button>
-        </div>
-        ${o.captions ? `<details data-p="${esc(o.path)}"${open.has(o.path) ? " open" : ""}><summary class="meta" style="cursor:pointer">show captions</summary>
-          <pre>${esc(o.captions)}</pre></details>` : ""}
-      </div></div>`;
-  }).join("") : `<div class="empty">No videos yet${filter !== "all" ? " in this filter" : ""}.</div>`;
+      <div class="name">${esc(o.name)}</div>
+      <div class="meta">${new Date(o.time * 1000).toLocaleString()} · ${mb(o.size)}</div>
+      ${o.rejected ? `<div class="warn">Too dark, better not to upload</div>` : ""}
+      <div class="actions">
+        <a class="link" href="${url("output", o.path)}" download="${esc(o.name)}">Download</a>
+        ${o.captions ? `<button class="link" data-copy="${esc(o.path)}">Copy captions</button>` : ""}
+        <button class="link danger" data-del="${esc(o.path)}">Delete</button>
+      </div>
+      ${o.captions ? `<details data-p="${esc(o.path)}"${open.has(o.path) ? " open" : ""}><summary>Captions</summary>
+        <pre>${esc(o.captions)}</pre></details>` : ""}
+    </div>`;
+  }).join("") : `<div class="empty">No videos yet.</div>`;
   outs.forEach(o => seenOutputs.add(o.path + o.time));
   firstLoad = false;
-  // hover = play, click = sound-less play/pause with controls
+  // hover = play, click = play/pause with controls
   $$("#gallery video").forEach(v => {
     v.onmouseenter = () => v.play();
     v.onmouseleave = () => { if (!v.controls) v.pause(); };
@@ -507,10 +499,10 @@ $("#gallery").onclick = async e => {
   if (copy) {
     const o = S.outputs.find(x => x.path === copy.dataset.copy);
     await navigator.clipboard.writeText(o.captions);
-    toast("captions copied");
+    toast("Captions copied");
   }
   if (del && confirm(`Delete ${del.dataset.del}?`)) {
-    try { await api("/api/delete", {path: del.dataset.del}); toast("deleted"); refresh(); }
+    try { await api("/api/delete", {path: del.dataset.del}); toast("Deleted"); refresh(); }
     catch (err) { toast(err.message, true); }
   }
 };

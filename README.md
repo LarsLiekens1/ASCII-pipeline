@@ -15,9 +15,7 @@ Turn a **photo**, a **video** or a **text** into a vertical ASCII-art video, rea
 
 ## The easiest way: the dashboard
 
-Double-click **`start dashboard.bat`** (or run `python dashboard.py`). Your browser opens **ASCII studio** on `http://localhost:8765`:
-
-![dashboard](docs/dashboard.png)
+Double-click **`start dashboard.bat`** (or run `python dashboard.py`). Your browser opens **ASCII Studio** on `http://localhost:8765`, a calm, simple page with everything in one place.
 
 1. pick a tab: **photo**, **video**, **text** or **piece**
 2. drop your files on the dashed box, or click it to choose them
@@ -73,10 +71,11 @@ This writes `output/test_original.png`, `test_matrix.png`, `test_white.png` and 
 ## Quick start
 
 ```bash
-# photo -> 12 s video, characters appear one by one
-python ascii_convert.py photo input\photo\cat.jpg --effect build
+# photo -> 12 s ASCII video, no effect: the photo simply turns into ASCII
+python ascii_convert.py photo input\photo\cat.jpg
 
-# the other photo effects
+# or with an effect
+python ascii_convert.py photo input\photo\cat.jpg --effect build
 python ascii_convert.py photo input\photo\cat.jpg --effect wave --color matrix
 python ascii_convert.py photo input\photo\cat.jpg --effect zoom --seconds 8
 
@@ -98,7 +97,7 @@ Add `--code` to `photo`, `video`, `text` or `batch` to show the source code scro
 ```
 ASCII-pipelines/
 ├── ascii_engine.py     shared engine: grid, glyph atlas, colours, glow, code strip, ffmpeg writer
-├── ascii_photo.py      photo effects: build, wave, zoom
+├── ascii_photo.py      photo: plain (no effect), build, wave, zoom
 ├── ascii_video.py      video -> ASCII, any fps -> 30 fps
 ├── ascii_text.py       big text: typewriter, sparkle, rain, styles
 ├── render_piece.py     hand-made pieces (pieces/NNN_name.py) on the same engine
@@ -141,7 +140,7 @@ flowchart TD
     end
 
     subgraph MAKE["make a grid per frame  (idx + colours)"]
-        PE["ascii_photo.py<br/>build / wave / zoom"]
+        PE["ascii_photo.py<br/>plain / build / wave / zoom"]
         VE["ascii_video.py<br/>resample to 30 fps"]
         TE["ascii_text.py<br/>typewriter + sparkle + rain"]
         RP["render_piece.py<br/>frame(t) of the piece"]
@@ -260,10 +259,12 @@ Every effect is a **generator** (`yield`). Frames are made one at a time and wri
 ## Photo → video
 
 ```bash
-python ascii_convert.py photo <photo> --effect build|wave|zoom [--seconds 12] [--color original|matrix|white] [--seed 1] [--code]
+python ascii_convert.py photo <photo> --effect plain|build|wave|zoom [--seconds 12] [--color original|matrix|white] [--seed 1] [--code]
 ```
 
 The photo is read and cropped to the centre **once**, then shrunk to a working image of 480×848: 4×8 px per cell, the same 1:2 ratio. The effects deform this small image instead of a 12-megapixel photo.
+
+**plain** (the default): no effect. The photo turns into ASCII once and stays exactly like that for the whole video, without fading in or out. Because every frame is the same grid, the engine renders it only once and writes that frame again and again, so a 12 s video takes about 9 s.
 
 **build**: the photo appears cell by cell.
 
@@ -295,7 +296,7 @@ The time part makes exactly 2 full cycles per video, so the last frame flows int
 python ascii_convert.py video <video> [--color ...] [--max-seconds 15] [--code]
 ```
 
-Every frame goes through `image_to_grid`. The tricky part is the frame rate. The output is always 30 fps, so the conversion is **time-based**: output frame *k* shows the moment *k / 30* s.
+Every frame goes through `image_to_grid` and nothing else is added: no fade, no effect, just the video in ASCII. The tricky part is the frame rate. The output is always 30 fps, so the conversion is **time-based**: output frame *k* shows the moment *k / 30* s.
 
 ```
 source 60 fps:  |0|1|2|3|4|5|6|7|      every other frame has no output moment -> cap.grab() skips it
@@ -387,7 +388,7 @@ This builds `output/index.html`, one offline page with every video grouped into 
 
 | command | options | output |
 |---|---|---|
-| `photo <file>` | `--effect build\|wave\|zoom` · `--seconds 12` · `--color original\|matrix\|white` · `--seed N` · `--code` · `--out` | `output/<name>_<effect>.mp4` |
+| `photo <file>` | `--effect plain\|build\|wave\|zoom` · `--seconds 12` · `--color original\|matrix\|white` · `--seed N` · `--code` · `--out` | `output/<name>_<effect>.mp4` |
 | `video <file>` | `--color ...` · `--max-seconds N` · `--code` · `--out` | `output/<name>_ascii.mp4` |
 | `text "<text>"` | `--style rainbow\|fire\|matrix` · `--seconds 8` · `--seed N` · `--code` · `--out` | `output/text_<text>_<style>.mp4` |
 | `batch` | `--effect` · `--seconds` · `--color` · `--style` · `--max-seconds` · `--force` · `--code` | everything in `input/`, skips what already exists |
@@ -404,6 +405,7 @@ Measured on a normal laptop, without a GPU:
 | what | per frame | 12 s video (360 frames) |
 |---|---|---|
 | render one grid (`render_grid`) | ~50 ms | |
+| photo `plain` | rendered once | ~9 s |
 | photo `build` / `wave` / `zoom` | ~60 ms | ~22 s |
 | video, 30 fps source | ~65 ms | ~25 s |
 | text | ~55 ms | |

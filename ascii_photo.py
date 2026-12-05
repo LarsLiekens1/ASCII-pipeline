@@ -1,4 +1,4 @@
-# ascii_photo.py — photo -> animated ASCII video with an effect: build, wave or zoom
+# ascii_photo.py — photo -> ASCII video, plain (no effect) or with an effect: build, wave or zoom
 import cv2
 import numpy as np
 
@@ -19,6 +19,14 @@ def fade(k, n, sec_in, sec_out):
     f_in = k / (sec_in * ae.FPS) if sec_in else 1
     f_out = (n - 1 - k) / (sec_out * ae.FPS) if sec_out else 1
     return float(np.clip(min(f_in, f_out), 0, 1))
+
+
+# ---------------------------------------------------------------- effect 0: plain
+def frames_plain(work, n, mode, rng, rows):
+    # no effect: the photo simply becomes ASCII and stays like that for the whole video
+    grid = ae.image_to_grid(work, ae.COLS, rows, mode)                   # computed once
+    for _ in range(n):
+        yield grid                                                       # same objects -> rendered only once
 
 
 # ---------------------------------------------------------------- effect 1: build
@@ -70,10 +78,10 @@ def frames_zoom(work, n, mode, rng, rows):
         yield idx, colors * fade(k, n, 0.5, 0.5)                         # fade in and out for the loop
 
 
-EFFECTS = {"build": frames_build, "wave": frames_wave, "zoom": frames_zoom}
+EFFECTS = {"plain": frames_plain, "build": frames_build, "wave": frames_wave, "zoom": frames_zoom}
 
 
-def photo_to_video(path, out, effect="build", seconds=12, color="original", seed=None, code=False):
+def photo_to_video(path, out, effect="plain", seconds=12, color="original", seed=None, code=False):
     rows = ae.grid_rows(code)                                            # fewer rows when the code strip is on
     work = prepare(path, rows)
     n = int(round(seconds * ae.FPS))
