@@ -105,7 +105,7 @@ Add `--format` to choose another shape than 9:16:
 
 ```bash
 python ascii_convert.py photo input\photo\cat.jpg --format original
-python ascii_convert.py video inputideoeach.mp4 --format landscape
+python ascii_convert.py video inputpython ascii_convert.py video input\video\beach.mp4 --format landscape
 ```
 
 The grid simply grows with the frame: 9×18 px cells, so 1920 px wide = 213 columns. Text has no original shape, so `original` falls back to 9:16 there. Pieces keep their own 9:16 layout.
